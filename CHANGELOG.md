@@ -63,6 +63,12 @@ All notable user-facing changes are recorded here. Format loosely follows
   family may be "guessed": a warning means a nearby train, a train with
   catalog gaps, or SRX on Junos OS Evolved answered from junos-es.
 
+### Security
+
+- curve25519-dalek 5.0.0 -> 5.1.0 (RUSTSEC-2026-0620: wrong results from the
+  AVX-512 backend on attacker-chosen points). Release builds don't select that
+  backend, so they were not exposed; the bump clears the advisory.
+
 ## [2.9.1] - 2026-11-27
 
 ### Fixed
