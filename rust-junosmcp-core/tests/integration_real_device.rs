@@ -6,6 +6,8 @@
 //!   cargo test -p rust-junosmcp-core --test integration_real_device -- --ignored
 //! ```
 //!
+//! Key-only devices: set `JMCP_TEST_KEY=/path/to/private_key` instead of `JMCP_TEST_PASS`.
+//!
 //! Transfer-file tests additionally require:
 //! ```text
 //! TEST_DEVICE_NAME=vSRX-test10 TEST_INVENTORY_PATH=/etc/jmcp/devices.json \
@@ -41,11 +43,22 @@ fn env(name: &str) -> String {
 fn build_inv() -> Arc<Inventory> {
     let host = env("JMCP_TEST_HOST");
     let user = env("JMCP_TEST_USER");
-    let pass = env("JMCP_TEST_PASS");
+    // JMCP_TEST_KEY (a private key path) replaces JMCP_TEST_PASS for key-only lab devices.
+    let auth = match std::env::var("JMCP_TEST_KEY") {
+        Ok(key) => format!(r#"{{"type":"ssh_key","private_key_path":"{key}"}}"#),
+        Err(_) => format!(
+            r#"{{"type":"password","password":"{}"}}"#,
+            env("JMCP_TEST_PASS")
+        ),
+    };
+    // JMCP_TEST_PORT for devices not on 22 (cSRX in the bench lab uses 2222).
+    let port = std::env::var("JMCP_TEST_PORT")
+        .map(|port| format!(r#""port":{port},"#))
+        .unwrap_or_default();
     let json = format!(
         r#"{{
-        "lab":{{"ip":"{host}","username":"{user}",
-                "auth":{{"type":"password","password":"{pass}"}}}}
+        "_blocklist_defaults":{{"mode":"allowlist","allow":["show"],"allowed_pipes":["display"]}},
+        "lab":{{"ip":"{host}",{port}"username":"{user}","auth":{auth}}}
     }}"#
     );
     let mut f = tempfile::NamedTempFile::new().unwrap();
@@ -60,21 +73,7 @@ fn build_dm() -> Arc<DeviceManager> {
 #[tokio::test]
 #[ignore]
 async fn router_list_returns_lab() {
-    // Inventory was built above; we exercise the handler against it.
-    let inv = {
-        let host = env("JMCP_TEST_HOST");
-        let user = env("JMCP_TEST_USER");
-        let pass = env("JMCP_TEST_PASS");
-        let json = format!(
-            r#"{{
-            "lab":{{"ip":"{host}","username":"{user}",
-                    "auth":{{"type":"password","password":"{pass}"}}}}
-        }}"#
-        );
-        let mut f = tempfile::NamedTempFile::new().unwrap();
-        f.write_all(json.as_bytes()).unwrap();
-        Arc::new(Inventory::load(f.path()).unwrap())
-    };
+    let inv = build_inv();
     let v = router_list::handle(inv).await.unwrap();
     assert_eq!(v, serde_json::json!(["lab"]));
 }
