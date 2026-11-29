@@ -45,11 +45,12 @@ fn start(script: Script) -> (FakeNetconf, StdioChild, tempfile::TempDir) {
         "netconf",
         key.to_str().unwrap(),
     )]);
-    // Commands are fail-closed by default; `show version` is the CLI form of
-    // the one RPC the tests call.
+    // Commands are fail-closed by default; these are the CLI forms of the
+    // RPCs the tests call (facts, and execute_junos_rpc's get-arp-table-information).
     let mut devices: Value =
         serde_json::from_slice(&std::fs::read(inventory.path()).unwrap()).unwrap();
-    devices["_blocklist_defaults"] = json!({ "mode": "allowlist", "allow": ["show version"] });
+    devices["_blocklist_defaults"] =
+        json!({ "mode": "allowlist", "allow": ["show version", "show arp"] });
     std::fs::write(inventory.path(), devices.to_string()).unwrap();
     let server = spawn_stdio_server_with_protocol(
         &[
@@ -180,4 +181,44 @@ fn rpc_get_software_information_returns_reply() {
         "{:?}",
         fake.requests()
     );
+}
+
+/// execute_junos_rpc skips call_tool's last-mile redaction (its success is
+/// in STATIC_CONTENT_TOOLS), so its handler must redact the device reply itself.
+#[test]
+fn execute_junos_rpc_redacts_secrets_in_the_device_reply() {
+    const SECRET: &str = "$9$FAKErpcReplySecretValue0123";
+    let reply = format!(
+        "<arp-table-information><arp-table-entry><ip-address>192.0.2.7</ip-address>\
+         </arp-table-entry><authentication-key>{SECRET}</authentication-key></arp-table-information>"
+    );
+    // The catalog needs a family and train to resolve the RPC.
+    let facts = "<software-information><host-name>fake</host-name><product-model>srx1600</product-model>\
+                 <junos-version>24.4R1.9</junos-version></software-information>";
+    let (fake, mut server, _dir) = start(script(vec![
+        ("get-software-information", facts.to_string()),
+        ("get-arp-table-information", reply),
+    ]));
+    let resp = call_tool(
+        &mut server,
+        "execute_junos_rpc",
+        json!({ "device": "fake", "rpc": "get-arp-table-information" }),
+    );
+    assert_ne!(resp.get("isError"), Some(&json!(true)), "{resp}");
+    assert!(
+        fake.saw("get-arp-table-information"),
+        "{:?}",
+        fake.requests()
+    );
+    let text = resp.to_string();
+    assert!(
+        !text.contains("FAKErpcReplySecretValue0123"),
+        "secret leaked: {resp}"
+    );
+    assert!(
+        text.contains("192.0.2.7"),
+        "non-secret reply data lost: {resp}"
+    );
+    // The catalog RPC name is not device data and must not be mangled.
+    assert!(text.contains("get-arp-table-information"), "{resp}");
 }
