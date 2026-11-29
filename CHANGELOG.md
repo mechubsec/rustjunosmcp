@@ -6,32 +6,8 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
-## [2.9.1] - 2026-11-27
-
-### Fixed
-
-- A confirmed-commit apply that was never confirmed no longer wedges its
-  device. Once the window has been closed for 300 s, `get_junos_change_set_status`
-  and the next `apply_junos_change_set` on the device read the device (commit
-  log and candidate fingerprint, read-only) and settle the operation:
-  `Discarded` when the commit is superseded, no longer pending and the
-  candidate is back at its pre-apply fingerprint, reported as the new
-  `commit_confirmation` value `auto_reverted`; `Committed` when the log shows
-  it confirmed. Anything else is left as it was, so `presumed_auto_reverted`
-  still covers the window before the device has shown the outcome. Previously
-  the operation stayed `committing` and every later apply was refused until
-  `state resolve` was run with the server stopped.
-
-## [2.9.0] - 2026-11-26
-
 ### Added
 
-- `get_junos_config` takes an optional `inherit` (default `false`, output
-  unchanged). When `true` it adds `| display inheritance` before the format
-  pipe for every format, so values supplied by `apply-groups` appear.
-  Redaction and output caps still apply. Under `mode: allowlist`,
-  `display inheritance` must be in `allowed_pipes`. Tested against replies
-  captured from a vSRX (#671).
 - Embedded Junos API catalog (Juniper/yang commit pinned in
   `rust-junosmcp-core/catalog/SOURCE`, Apache-2.0, about 8.4 MB gzipped in the
   binary) and four tools. `lookup_junos_api` finds RPCs and config paths per
@@ -51,7 +27,8 @@ All notable user-facing changes are recorded here. Format loosely follows
   `/usr/share/rust-junosmcp/skills`): four skills ship in `skills/` and the LXC
   package and the Docker image install them. `skills/*` and `resources/*`
   need a valid token but are not tool-scoped. New dependencies via rmcp
-  `skills-fs`: the cap-std family (Apache-2.0 / MIT) and
+  `skills-fs`: the cap-std family (Apache-2.0 / MIT; its Windows-only `winx`
+  is Apache-2.0 WITH LLVM-exception, allowed for that crate in `deny.toml`) and
   `yaml_serde` + `libyaml-rs`; see the dependency review in
   `docs/REFERENCE.md`.
 
@@ -80,6 +57,38 @@ All notable user-facing changes are recorded here. Format loosely follows
   call cancels the check. A change-set create has no device step of its own:
   it now connects once (within the same 15 s budget) to read facts, and for
   an unreachable device it only warns.
+- `lookup_junos_api` cuts an exact-name hit's reply tree a level shallower
+  while it is over 16 KB at 3 levels (the widest catalog RPCs reach ~46 KB);
+  `output_truncated` is set as before. Its description no longer says the
+  family may be "guessed": a warning means a nearby train, a train with
+  catalog gaps, or SRX on Junos OS Evolved answered from junos-es.
+
+## [2.9.1] - 2026-11-27
+
+### Fixed
+
+- A confirmed-commit apply that was never confirmed no longer wedges its
+  device. Once the window has been closed for 300 s, `get_junos_change_set_status`
+  and the next `apply_junos_change_set` on the device read the device (commit
+  log and candidate fingerprint, read-only) and settle the operation:
+  `Discarded` when the commit is superseded, no longer pending and the
+  candidate is back at its pre-apply fingerprint, reported as the new
+  `commit_confirmation` value `auto_reverted`; `Committed` when the log shows
+  it confirmed. Anything else is left as it was, so `presumed_auto_reverted`
+  still covers the window before the device has shown the outcome. Previously
+  the operation stayed `committing` and every later apply was refused until
+  `state resolve` was run with the server stopped.
+
+## [2.9.0] - 2026-11-26
+
+### Added
+
+- `get_junos_config` takes an optional `inherit` (default `false`, output
+  unchanged). When `true` it adds `| display inheritance` before the format
+  pipe for every format, so values supplied by `apply-groups` appear.
+  Redaction and output caps still apply. Under `mode: allowlist`,
+  `display inheritance` must be in `allowed_pipes`. Tested against replies
+  captured from a vSRX (#671).
 
 ### Fixed
 
