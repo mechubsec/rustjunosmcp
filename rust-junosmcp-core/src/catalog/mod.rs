@@ -52,7 +52,8 @@ pub struct Resolution {
     /// `requested`, else the lowest the catalog has.
     pub used: Train,
     /// Set when the answer may not match the device: a different train, a
-    /// guessed Family, or catalog data missing for the train. `None` means exact.
+    /// Family other than the device's (SRX on Junos OS Evolved), or catalog data
+    /// missing for the train. `None` means exact.
     pub warning: Option<String>,
 }
 
@@ -413,7 +414,9 @@ impl Catalog {
     /// matched to the device (SRX on Junos OS Evolved, see [`family_for`]).
     /// Loads both the RPC and configuration data of `family`, and warns of
     /// gaps in either; [`resolve_rpc`](Self::resolve_rpc) and
-    /// [`resolve_config`](Self::resolve_config) load one kind.
+    /// [`resolve_config`](Self::resolve_config) load one kind; production
+    /// callers use those, so this is test-only.
+    #[cfg(test)]
     pub fn resolve(&self, family: Family, requested: Train, exact_family: bool) -> Resolution {
         self.resolve_in(
             family,
