@@ -314,8 +314,9 @@ command, config path or keywords); `kind` (`rpc`, default, or `config`);
 `limit` (default 10, max 50); `timeout`. Only a hit on the exact RPC name
 carries the reply element tree (`output`), cut to 3 levels with
 `output_truncated: true` when deeper elements were left out; CLI and keyword
-hits carry none. A reply from a nearby train, a
-guessed family, or a train with gaps carries a `warning`. With `router` it
+hits carry none; a reply tree over 16 KB at 3 levels is cut shallower. A
+reply from a nearby train, another family (SRX on Junos OS Evolved is answered
+from junos-es), or a train with gaps carries a `warning`. With `router` it
 reads device facts when its 15-minute train cache is cold; the cache is
 cleared by `reload_devices` and `upgrade_junos`.
 
@@ -360,7 +361,9 @@ The server can serve agent skills (SEP-2640 `skills/list`, `skills/get`,
 resources) from a directory of `<name>/SKILL.md` folders. Set `--skills-dir`
 or `JMCP_SKILLS_DIR` (default `/usr/share/rust-junosmcp/skills`). A missing
 directory, or one with no skills, starts the server without the extension.
-Skills are read once at startup, with no reload on SIGHUP.
+Skills are read once at startup, with no reload on SIGHUP. Skill files are
+served verbatim, without the secret redaction applied to device output, so a
+skill directory must never hold credentials, PSKs or real device configs.
 
 The repository ships four, under `skills/`: `junos-api-lookup`,
 `junos-config-paths`, `junos-ex-switching` and `junos-netconf-protocol`. The

@@ -113,6 +113,8 @@ impl DeviceTrainCache {
         if let Some(detected) = self.get(router) {
             return Ok(detected);
         }
+        // shortcut: concurrent misses for one router each read facts (one extra
+        // NETCONF session each, same result); add per-router single-flight if that load matters.
         let fetched = tokio::time::timeout(timeout, async {
             let mut dev = dm.open(router).await?;
             let facts = dev.facts().await?;
@@ -163,6 +165,7 @@ impl DeviceTrainCache {
         {
             return Ok(Vec::new());
         }
+        // Same concurrent-miss shortcut as `detect`.
         let detected = match self.get(router) {
             Some(detected) => Ok(detected),
             None => {

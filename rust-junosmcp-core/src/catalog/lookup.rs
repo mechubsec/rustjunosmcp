@@ -22,11 +22,12 @@ pub struct RpcHit {
     pub description: Option<Text>,
     /// The arguments it accepts.
     pub input: Vec<RpcInput>,
-    /// The reply element tree, only on an exact-name lookup hit and only
-    /// [`OUTPUT_DEPTH`] levels deep; `None` on CLI and keyword hits.
+    /// The reply element tree, only on an exact-name lookup hit and at most
+    /// [`OUTPUT_DEPTH`] levels deep (fewer for very wide trees, see
+    /// [`OUTPUT_MAX_BYTES`]); `None` on CLI and keyword hits.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output: Option<OutputTree>,
-    /// True when `output` lost elements below [`OUTPUT_DEPTH`].
+    /// True when `output` lost elements to the depth or size cap.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub output_truncated: bool,
     /// Generator guidance, when any.
@@ -65,6 +66,11 @@ fn config_entry(variants: &[ConfigEntry], train: Train) -> Option<&ConfigEntry> 
 /// the record element and its fields.
 pub const OUTPUT_DEPTH: usize = 3;
 
+/// Serialized size an exact-name hit's reply tree may take. Three levels are
+/// under 5 KB for 99% of catalog RPCs but reach ~46 KB on the widest, which are
+/// cut a level shallower until they fit.
+pub const OUTPUT_MAX_BYTES: usize = 16 * 1024;
+
 /// `tree` cut to `depth` levels, and whether anything was cut.
 fn cut(tree: &OutputTree, depth: usize) -> (OutputTree, bool) {
     if depth == 0 {
@@ -83,7 +89,21 @@ fn cut(tree: &OutputTree, depth: usize) -> (OutputTree, bool) {
     (OutputTree(children), truncated)
 }
 
-/// The hit for `variant`; `with_output` adds its reply tree cut to [`OUTPUT_DEPTH`].
+/// `tree` cut to [`OUTPUT_DEPTH`] levels, or fewer while it serializes to more
+/// than [`OUTPUT_MAX_BYTES`]; one level is kept whatever its size.
+fn cut_to_budget(tree: &OutputTree) -> (OutputTree, bool) {
+    let mut depth = OUTPUT_DEPTH;
+    loop {
+        let (cut_tree, truncated) = cut(tree, depth);
+        let size = serde_json::to_string(&cut_tree).map_or(0, |json| json.len());
+        if depth == 1 || size <= OUTPUT_MAX_BYTES {
+            return (cut_tree, truncated);
+        }
+        depth -= 1;
+    }
+}
+
+/// The hit for `variant`; `with_output` adds its reply tree (see [`cut_to_budget`]).
 fn rpc_hit(
     data: &Data<RpcVariant>,
     name: &str,
@@ -93,7 +113,7 @@ fn rpc_hit(
 ) -> RpcHit {
     let (output, output_truncated) = match data.outputs.get(variant.output) {
         Some(tree) if with_output => {
-            let (tree, truncated) = cut(tree, OUTPUT_DEPTH);
+            let (tree, truncated) = cut_to_budget(tree);
             (Some(tree), truncated)
         }
         _ => (None, false),
@@ -476,6 +496,42 @@ mod tests {
         let res = resolution(25, 4);
         assert!(catalog.lookup_rpc(&res, "show arp", 10)[0].output.is_none());
         assert!(hits[0].input.iter().any(|input| input.name == "no-resolve"));
+    }
+
+    #[test]
+    fn wide_output_tree_is_cut_shallower_to_fit_the_budget() {
+        let leaf = |name: &str| (Text::intern(name), OutputTree::default());
+        // 40 records of 40 fields, each field with one child: ~100 KB at three levels.
+        let record = |r: usize| {
+            let fields = (0..40)
+                .map(|f| {
+                    let name = format!("field-{r}-{f}-with-a-long-element-name");
+                    (Text::intern(&name), OutputTree(vec![leaf("value")]))
+                })
+                .collect();
+            (Text::intern(&format!("record-{r}")), OutputTree(fields))
+        };
+        let wide = OutputTree(vec![(
+            Text::intern("reply"),
+            OutputTree((0..40).map(record).collect()),
+        )]);
+        assert!(
+            serde_json::to_string(&cut(&wide, OUTPUT_DEPTH).0)
+                .unwrap()
+                .len()
+                > OUTPUT_MAX_BYTES
+        );
+
+        let (fitted, truncated) = cut_to_budget(&wide);
+        assert!(truncated);
+        assert!(serde_json::to_string(&fitted).unwrap().len() <= OUTPUT_MAX_BYTES);
+        // Two levels kept: the reply element and its records, without fields.
+        assert_eq!(fitted.0[0].1.0.len(), 40);
+        assert!(fitted.0[0].1.0[0].1.0.is_empty());
+
+        // A small tree keeps all three levels.
+        let small = OutputTree(vec![(Text::intern("reply"), OutputTree(vec![record(0)]))]);
+        assert_eq!(cut_to_budget(&small), cut(&small, OUTPUT_DEPTH));
     }
 
     #[test]
