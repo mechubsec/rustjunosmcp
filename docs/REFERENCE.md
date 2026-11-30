@@ -983,6 +983,21 @@ and `devices.json` must be mode `0600`. Add `"--tool-mode", "compact"` to
 `args` to list only `execute` and `get_router_list`. Register one stdio
 instance per state file: a second process on the same file exits.
 
+## Codex config
+
+Codex reaches the HTTP transport with the bearer token read from an
+environment variable. Set `default_tools_approval_mode = "approve"`: without
+it, `codex exec` (no one to answer the prompt) rejects every MCP tool call.
+Token scopes, not the client, are what limit an unattended run.
+
+```toml
+# ~/.codex/config.toml
+[mcp_servers.junos]
+url = "https://jmcp.example.net:30030/mcp"
+bearer_token_env_var = "JMCP_TOKEN"
+default_tools_approval_mode = "approve"
+```
+
 ## Docker
 
 ### Run with Docker

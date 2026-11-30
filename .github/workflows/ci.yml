@@ -46,11 +46,11 @@ jobs:
 
       - name: Clippy (our packages)
         working-directory: RustJunosMCP
-        run: cargo clippy -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core --all-targets -- -D warnings
+        run: cargo clippy -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core --all-targets --locked -- -D warnings
 
       - name: Build
         working-directory: RustJunosMCP
-        run: cargo build --workspace
+        run: cargo build --workspace --locked
 
       - name: Junos-only feature builds
         working-directory: RustJunosMCP
@@ -61,7 +61,7 @@ jobs:
 
       - name: Unit + smoke tests
         working-directory: RustJunosMCP
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
 
   audit:
     runs-on: ubuntu-24.04
