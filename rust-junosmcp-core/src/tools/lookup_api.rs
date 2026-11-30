@@ -17,8 +17,8 @@ use tokio_util::sync::CancellationToken;
 pub const CATALOG_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long a router's detected Family and train are trusted.
 const CACHE_TTL: Duration = Duration::from_secs(15 * 60);
-/// A router's detected Family, train and whether the Family is certain.
-pub type Detected = (Family, Train, bool);
+/// A router's detected Family, train and the warning when the Family is inexact.
+pub type Detected = (Family, Train, Option<&'static str>);
 
 const DEFAULT_LIMIT: u8 = 10;
 const MAX_LIMIT: u8 = 50;
@@ -62,7 +62,7 @@ pub struct LookupApiArgs {
     pub timeout: u64,
 }
 
-/// A router's detected `(Family, Train, exact_family)`, cached for 15 minutes
+/// A router's detected `(Family, Train, inexact warning)`, cached for 15 minutes
 /// so repeated lookups do not reconnect to the device.
 #[derive(Default)]
 pub struct DeviceTrainCache {
@@ -205,7 +205,7 @@ impl DeviceTrainCache {
                 }
             }
         };
-        let (family, train, exact_family) = match detected {
+        let (family, train, inexact) = match detected {
             Ok(detected) => {
                 self.put(router, detected);
                 detected
@@ -214,7 +214,7 @@ impl DeviceTrainCache {
         };
         let catalog = Catalog::embedded();
         let resolution =
-            crate::catalog::off_runtime(|| catalog.resolve_config(family, train, exact_family));
+            crate::catalog::off_runtime(|| catalog.resolve_config(family, train, inexact));
         let mut warnings = Vec::new();
         for payload in payloads {
             warnings.extend(check_config_paths(catalog, &resolution, payload)?);
@@ -231,7 +231,7 @@ fn skipped_warning(router: &str, error: &JmcpError) -> String {
     )
 }
 
-/// Maps a device's facts to its `(Family, Train, exact_family)`, or a validation
+/// Maps a device's facts to its `(Family, Train, inexact warning)`, or a validation
 /// error when the model or release is outside the catalog.
 pub fn detect_from_facts(router: &str, model: &str, version: &str) -> Result<Detected, JmcpError> {
     let unsupported = || {
@@ -241,9 +241,9 @@ pub fn detect_from_facts(router: &str, model: &str, version: &str) -> Result<Det
              later. Pass `family` and `release` to look up a nearby one."
         ))
     };
-    let (family, exact_family) = family_for(model, version).ok_or_else(unsupported)?;
+    let (family, inexact) = family_for(model, version).ok_or_else(unsupported)?;
     let train = train_for(version).ok_or_else(unsupported)?;
-    Ok((family, train, exact_family))
+    Ok((family, train, inexact))
 }
 
 fn unreachable_error(router: &str, why: &str) -> JmcpError {
@@ -271,7 +271,7 @@ pub(crate) async fn run(
     if args.query.trim().is_empty() {
         return Err(JmcpError::Validation("query must not be empty".into()));
     }
-    let (family, train, exact_family) = match (&args.router, &args.family, &args.release) {
+    let (family, train, inexact) = match (&args.router, &args.family, &args.release) {
         (Some(router), None, None) => {
             cache
                 .detect(&dm, router, Duration::from_secs(args.timeout))
@@ -283,7 +283,7 @@ pub(crate) async fn run(
                     "release {release:?} is not a Junos release of 23.1 or later (trains >= 23.1)"
                 ))
             })?;
-            (family.parse::<Family>()?, train, true)
+            (family.parse::<Family>()?, train, None)
         }
         _ => {
             return Err(JmcpError::Validation(
@@ -294,8 +294,8 @@ pub(crate) async fn run(
     let limit = usize::from(args.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT));
     // Loads only the queried kind of the one Family, off the async worker.
     let resolution = crate::catalog::off_runtime(|| match args.kind {
-        LookupKind::Rpc => catalog.resolve_rpc(family, train, exact_family),
-        LookupKind::Config => catalog.resolve_config(family, train, exact_family),
+        LookupKind::Rpc => catalog.resolve_rpc(family, train, inexact),
+        LookupKind::Config => catalog.resolve_config(family, train, inexact),
     });
     let hits = match args.kind {
         LookupKind::Rpc => {
@@ -340,6 +340,10 @@ mod tests {
         assert_eq!(family("SRX345", "24.4R1.9"), Family::JunosEs);
         assert_eq!(family("EX2300-24T", "23.4R2-S1.3"), Family::JunosEx);
         assert_eq!(
+            detect_from_facts("r", "CSRX", "26.2R1.7").unwrap().2,
+            Some(crate::catalog::CSRX_WARNING)
+        );
+        assert_eq!(
             detect_from_facts("r", "SRX440", "25.4X300-D40.2-EVO").unwrap(),
             (
                 Family::JunosEs,
@@ -347,7 +351,7 @@ mod tests {
                     major: 25,
                     minor: 4
                 },
-                false
+                Some(crate::catalog::SRX_EVO_WARNING)
             )
         );
     }
@@ -364,7 +368,7 @@ mod tests {
                     major: 25,
                     minor: 4,
                 },
-                true,
+                None,
             ),
         );
         let error = seeded
@@ -575,7 +579,7 @@ mod tests {
                 major: 24,
                 minor: 4,
             },
-            true,
+            None,
         );
         cache.put("r1", detected);
         assert_eq!(cache.get("r1"), Some(detected));

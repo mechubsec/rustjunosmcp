@@ -62,6 +62,12 @@ All notable user-facing changes are recorded here. Format loosely follows
   `output_truncated` is set as before. Its description no longer says the
   family may be "guessed": a warning means a nearby train, a train with
   catalog gaps, or SRX on Junos OS Evolved answered from junos-es.
+- cSRX devices get a `warning` on every `lookup_junos_api` and
+  `execute_junos_rpc` result: the cSRX CLI refuses many junos-es catalog RPCs
+  (on 26.2R1.7 `show system uptime`, `show route`, `show arp`, `show chassis
+  alarms`, `show ntp associations`, `show lldp neighbors`). As with other
+  warned resolutions, unknown config paths on a cSRX write are warned, not
+  rejected.
 
 ### Security
 
