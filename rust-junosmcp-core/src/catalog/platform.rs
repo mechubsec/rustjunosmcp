@@ -137,18 +137,27 @@ mod tests {
         let probes = parse(&[PROBE]);
         let uptime = support_in(&probes, train(26, 2), "get-system-uptime-information").unwrap();
         assert!(uptime.rpc_refused());
-        assert_eq!(uptime.rpc_detail.as_deref(), Some("command is not valid on the csrx"));
+        assert_eq!(
+            uptime.rpc_detail.as_deref(),
+            Some("command is not valid on the csrx")
+        );
         assert_eq!(uptime.cli, "supported");
         let route = support_in(&probes, train(26, 2), "get-route-information").unwrap();
         assert!(!route.rpc_refused());
-        assert_eq!((route.cli.as_str(), route.cli_detail.as_deref()), ("refused", Some("syntax error")));
+        assert_eq!(
+            (route.cli.as_str(), route.cli_detail.as_deref()),
+            ("refused", Some("syntax error"))
+        );
     }
 
     #[test]
     fn unprobed_rpc_and_other_trains_use_the_nearest_probe() {
         let probes = parse(&[PROBE]);
         let request = support_in(&probes, train(24, 4), "request-system-reboot").unwrap();
-        assert_eq!((request.rpc.as_str(), request.cli.as_str()), ("not_probed", "not_probed"));
+        assert_eq!(
+            (request.rpc.as_str(), request.cli.as_str()),
+            ("not_probed", "not_probed")
+        );
         assert_eq!(request.probed, "26.2R1.7");
         assert!(support_in(&[], train(26, 2), "get-route-information").is_none());
     }

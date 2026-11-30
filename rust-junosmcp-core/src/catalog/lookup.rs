@@ -3,8 +3,8 @@
 use serde::Serialize;
 
 use super::{
-    Catalog, ConfigEntry, Data, Inexact, OutputTree, Resolution, RpcInput, RpcVariant, Text,
-    Train, platform::CsrxSupport,
+    Catalog, ConfigEntry, Data, Inexact, OutputTree, Resolution, RpcInput, RpcVariant, Text, Train,
+    platform::CsrxSupport,
 };
 
 /// An RPC as defined for a Resolution's train.
