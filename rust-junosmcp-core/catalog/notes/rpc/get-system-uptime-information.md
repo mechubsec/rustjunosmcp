@@ -10,7 +10,7 @@
 
 ## Version gotchas
 
-- None verified.
+- cSRX 26.2R1.7 (lab-verified 2026-11-29): the RPC is refused (`command is not valid on the csrx`), although `show system uptime | display xml rpc` still translates.
 
 ## Reference
 
