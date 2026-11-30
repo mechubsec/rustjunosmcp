@@ -47,6 +47,7 @@ pub async fn handle_with_cancel(
             load_action: rustez::LoadAction::Merge,
             tool: "discard_candidate",
             allow_plane_owned_writes,
+            abort_pending_commit_confirmed: false,
         },
         timeout_dur,
         &ct,

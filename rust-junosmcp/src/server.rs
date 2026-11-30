@@ -1554,7 +1554,7 @@ impl JmcpHandler {
 
     #[tool(
         name = "rollback_config",
-        description = "Load a Junos rollback archive (rollback N, 0-49) into the candidate. Preview mode (commit=false, default): loads, diffs, discards — stateless and safe. Commit mode (commit=true): loads and commits, CHANGING THE RUNNING CONFIGURATION and potentially disrupting connectivity; supports confirmed-commit with auto-rollback after N minutes. Version 0 = candidate vs running (discard); N>=1 = Nth-previous archived config. NOTE: Restores a previously-committed archived configuration and does NOT re-apply the config blocklist. This scope should be treated as full config-change authority, equivalent to load_and_commit_config. Output is redacted: config values matching known secret patterns (Junos type-9 reversibly-encrypted secrets, PSKs, SNMP communities, RADIUS/TACACS secrets, and similar) are replaced before being returned; structure, hostnames, and non-secret values are preserved."
+        description = "Load a Junos rollback archive (rollback N, 0-49) into the candidate. Preview mode (commit=false, default): loads, diffs, discards — stateless and safe. Commit mode (commit=true): loads and commits, CHANGING THE RUNNING CONFIGURATION and potentially disrupting connectivity; supports confirmed-commit with auto-rollback after N minutes. Also the way to abandon a change made under a pending commit-confirmed window: with a window open, only version 1 (the pre-change config) is accepted and it commits plainly, ending the window (no new confirm window). Version 0 = candidate vs running (discard); N>=1 = Nth-previous archived config. NOTE: Restores a previously-committed archived configuration and does NOT re-apply the config blocklist. This scope should be treated as full config-change authority, equivalent to load_and_commit_config. Output is redacted: config values matching known secret patterns (Junos type-9 reversibly-encrypted secrets, PSKs, SNMP communities, RADIUS/TACACS secrets, and similar) are replaced before being returned; structure, hostnames, and non-secret values are preserved."
     )]
     async fn rollback_config(
         &self,
@@ -1592,6 +1592,7 @@ impl JmcpHandler {
             audit_confirm_meta(&mut audit, args.confirm_timeout_mins);
         }
 
+        let device = args.device.clone();
         let result = rollback_config::handle_with_cancel(
             args,
             self.dm.clone(),
@@ -1599,6 +1600,21 @@ impl JmcpHandler {
             ct,
         )
         .await;
+        // A rollback that ended a commit-confirmed window may have ended one a
+        // change set opened; settle its record from the device (read-only, and
+        // it leaves the record alone unless the device shows the revert).
+        if let Ok(value) = &result
+            && value["aborted_pending_commit_confirmed"] == true
+        {
+            rust_junosmcp_core::changeset_recovery::settle_expired_confirm_windows(
+                &self.dm,
+                &self.coordinator,
+                &device,
+                None,
+                u64::MAX,
+            )
+            .await;
+        }
         match &result {
             Ok(_) => audit.succeed(),
             Err(e) => fail_redacted(&mut audit, e.audit_kind(), e),

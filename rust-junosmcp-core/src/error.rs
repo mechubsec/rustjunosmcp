@@ -300,7 +300,7 @@ pub enum JmcpError {
     /// (`confirm_junos_change_set` or `confirm_commit`) or let the pending commit
     /// roll back first.
     #[error(
-        "active commit-confirmed window [code=commit_confirmed_active]: router '{router}' has a commit confirmed pending; confirm it (`confirm_junos_change_set` for a change set, `confirm_commit` otherwise) or let it roll back, then retry"
+        "active commit-confirmed window [code=commit_confirmed_active]: router '{router}' has a commit confirmed pending; confirm it (`confirm_junos_change_set` for a change set, `confirm_commit` otherwise), abandon the change now with `rollback_config` (version 1, commit=true), or let it roll back, then retry"
     )]
     CommitConfirmedActive {
         /// Name of the device with a pending commit-confirmed.

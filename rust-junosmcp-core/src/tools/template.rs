@@ -382,6 +382,7 @@ async fn commit_one(
             load_action,
             tool: "render_and_apply_j2_template",
             allow_plane_owned_writes,
+            abort_pending_commit_confirmed: false,
         },
         timeout,
         ct,

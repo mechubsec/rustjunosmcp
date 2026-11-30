@@ -1709,6 +1709,27 @@ mod tests {
         );
     }
 
+    /// `rollback_config` ending a change set's window passes `u64::MAX` so the
+    /// record is settled at once: the log shows it superseded and the candidate
+    /// is back at the pre-apply fingerprint, so it settles `Discarded`.
+    #[tokio::test]
+    async fn an_aborted_window_settles_discarded_when_now_is_unbounded() {
+        let (_dir, coordinator) = window_coordinator(
+            window_operation(REVERTED_REQUEST_ID, REVERTED_DEADLINE),
+            true,
+        )
+        .await;
+        let probe = FakeProbe::new(REVERTED_LOG, PRE_APPLY_FP);
+        let settled =
+            settle_expired_confirm_windows(&probe, &coordinator, "test-device", None, u64::MAX)
+                .await;
+        assert_eq!(settled, 1);
+        assert_eq!(
+            state_of(&coordinator).await.state,
+            LifecycleState::Discarded
+        );
+    }
+
     #[tokio::test]
     async fn nothing_is_settled_inside_the_grace_window() {
         let (_dir, coordinator) = window_coordinator(

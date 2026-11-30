@@ -67,6 +67,9 @@ pub(crate) struct CandidateRequest {
     pub(crate) tool: &'static str,
     /// `--allow-plane-owned-writes`: turns a plane-guard refusal into a warning.
     pub(crate) allow_plane_owned_writes: bool,
+    /// Let a rollback-1 commit through a pending commit confirmed, as a plain
+    /// commit that ends the window. Only `rollback_config` sets it.
+    pub(crate) abort_pending_commit_confirmed: bool,
     pub(crate) payload: Option<ConfigPayload>,
     pub(crate) rollback_source: Option<u32>,
     pub(crate) mode: CandidateMode,
@@ -93,10 +96,24 @@ pub enum CheckOutcome {
 
 #[derive(Debug)]
 pub(crate) enum CandidateResult {
-    DryRun { diff: String },
-    CommitCheck { diff: String, outcome: CheckOutcome },
-    Committed { diff: String },
-    CommitFailed { diff: String, error: String },
+    DryRun {
+        diff: String,
+    },
+    CommitCheck {
+        diff: String,
+        outcome: CheckOutcome,
+    },
+    Committed {
+        diff: String,
+    },
+    /// Committed rollback 1 over a pending commit confirmed, ending its window.
+    CommittedAbortingWindow {
+        diff: String,
+    },
+    CommitFailed {
+        diff: String,
+        error: String,
+    },
     Discarded,
 }
 
@@ -425,7 +442,9 @@ async fn execute<B: CandidateBackend>(
     )
     .await;
     let reported_primary = match &outcome {
-        Ok(CandidateResult::Committed { .. }) => Some("commit succeeded".into()),
+        Ok(CandidateResult::Committed { .. } | CandidateResult::CommittedAbortingWindow { .. }) => {
+            Some("commit succeeded".into())
+        }
         Ok(CandidateResult::CommitCheck {
             outcome: CheckOutcome::Invalid(error) | CheckOutcome::CheckFailed(error),
             ..
@@ -458,15 +477,35 @@ async fn primary_operation<B: CandidateBackend>(
     warning: &mut Option<String>,
 ) -> Result<CandidateResult, JmcpError> {
     // A commit check or commit while a commit confirmed is pending silently
-    // confirms it (#632); refuse before loading anything.
+    // confirms it (#632); refuse before loading anything. The one exemption is
+    // `rollback_config` rolling back to 1, the pre-change config: that commit
+    // is how the window is abandoned.
+    let mut aborting_window = false;
     if !matches!(request.mode, CandidateMode::DryRun) {
         let log = run_step(deadline, operation_timeout, ct, backend.commit_log()).await?;
         if crate::commit_attribution::commit_confirm_pending(&log) {
-            return Err(JmcpError::CommitConfirmedActive {
-                router: device.to_owned(),
-            });
+            if !request.abort_pending_commit_confirmed {
+                return Err(JmcpError::CommitConfirmedActive {
+                    router: device.to_owned(),
+                });
+            }
+            if request.rollback_source != Some(1) {
+                return Err(JmcpError::Validation(format!(
+                    "router '{device}' has a commit confirmed pending: rollback_config may only \
+                     use version 1 (the config from before the pending change) to abandon it; \
+                     other versions would also discard earlier commits"
+                )));
+            }
+            aborting_window = true;
         }
     }
+    // A confirmed rollback would, on timeout, revert to the bad config.
+    let mode = match request.mode {
+        CandidateMode::CommitConfirmed(_) if aborting_window => CandidateMode::CommitWithComment(
+            "rollback to 1 via rollback_config (abort pending commit confirmed)".into(),
+        ),
+        mode => mode,
+    };
     // Load step: either a rollback archive or a config payload.
     if let Some(version) = request.rollback_source {
         run_step(
@@ -500,7 +539,7 @@ async fn primary_operation<B: CandidateBackend>(
         request.allow_plane_owned_writes,
     )?;
 
-    match request.mode {
+    match mode {
         CandidateMode::DryRun => Ok(CandidateResult::DryRun { diff }),
         CandidateMode::CommitCheck => {
             let outcome =
@@ -520,7 +559,11 @@ async fn primary_operation<B: CandidateBackend>(
             match backend.commit_with_comment(&comment).await {
                 Ok(()) => {
                     *committed = true;
-                    Ok(CandidateResult::Committed { diff })
+                    Ok(if aborting_window {
+                        CandidateResult::CommittedAbortingWindow { diff }
+                    } else {
+                        CandidateResult::Committed { diff }
+                    })
                 }
                 Err(error) => Ok(CandidateResult::CommitFailed {
                     diff,
@@ -696,6 +739,7 @@ mod tests {
     struct DeviceState {
         locked: bool,
         dirty: bool,
+        used_commit_confirmed: bool,
         events: Vec<Op>,
         last_rollback_version: Option<u32>,
         last_load_action: Option<LoadAction>,
@@ -812,6 +856,7 @@ mod tests {
         }
 
         async fn commit_confirmed(&mut self, _seconds: u32) -> Result<(), JmcpError> {
+            self.state.lock().unwrap().used_commit_confirmed = true;
             self.commit_with_comment("").await
         }
 
@@ -840,6 +885,7 @@ mod tests {
             load_action: LoadAction::Set,
             tool: "load_and_commit_config",
             allow_plane_owned_writes: false,
+            abort_pending_commit_confirmed: false,
         }
     }
 
@@ -851,6 +897,7 @@ mod tests {
             load_action: LoadAction::Set,
             tool: "load_and_commit_config",
             allow_plane_owned_writes: false,
+            abort_pending_commit_confirmed: false,
         }
     }
 
@@ -862,6 +909,7 @@ mod tests {
             load_action: LoadAction::Set,
             tool: "load_and_commit_config",
             allow_plane_owned_writes: false,
+            abort_pending_commit_confirmed: false,
         }
     }
 
@@ -873,6 +921,7 @@ mod tests {
             load_action: LoadAction::Merge,
             tool: "load_and_commit_config",
             allow_plane_owned_writes: false,
+            abort_pending_commit_confirmed: false,
         }
     }
 
@@ -937,6 +986,95 @@ mod tests {
             );
             assert!(state.events.ends_with(&[Op::Rollback, Op::Unlock]));
         }
+    }
+
+    fn abort_request(version: u32, mode: CandidateMode) -> CandidateRequest {
+        CandidateRequest {
+            payload: None,
+            rollback_source: Some(version),
+            mode,
+            load_action: LoadAction::Merge,
+            tool: "rollback_config",
+            allow_plane_owned_writes: false,
+            abort_pending_commit_confirmed: true,
+        }
+    }
+
+    /// `rollback_config` to 1 is the abort path: allowed over a pending window,
+    /// and committed plainly even when a confirmed commit was requested.
+    #[tokio::test]
+    async fn rollback_one_aborts_a_pending_commit_confirmed_with_a_plain_commit() {
+        for mode in [
+            CandidateMode::CommitConfirmed(5),
+            CandidateMode::CommitWithComment("x".into()),
+        ] {
+            let state = Arc::new(Mutex::new(DeviceState::default()));
+            let mut backend = FakeBackend::new(state.clone())
+                .with_commit_log(crate::commit_attribution::tests::PENDING_LOG);
+            let execution = run_fake(
+                &mut backend,
+                abort_request(1, mode),
+                Duration::from_secs(1),
+                Duration::from_millis(50),
+                &CancellationToken::new(),
+            )
+            .await;
+            assert!(matches!(
+                execution.result,
+                Ok(CandidateResult::CommittedAbortingWindow { .. })
+            ));
+            let state = state.lock().unwrap();
+            assert!(!state.used_commit_confirmed);
+            assert!(state.events.contains(&Op::Commit));
+            assert!(!state.locked);
+        }
+    }
+
+    /// Any other version would discard earlier commits too: refused before load.
+    #[tokio::test]
+    async fn rollback_other_than_one_is_refused_over_a_pending_commit_confirmed() {
+        for version in [0, 2, 5] {
+            let state = Arc::new(Mutex::new(DeviceState::default()));
+            let mut backend = FakeBackend::new(state.clone())
+                .with_commit_log(crate::commit_attribution::tests::PENDING_LOG);
+            let execution = run_fake(
+                &mut backend,
+                abort_request(version, CandidateMode::CommitWithComment("x".into())),
+                Duration::from_secs(1),
+                Duration::from_millis(50),
+                &CancellationToken::new(),
+            )
+            .await;
+            assert!(matches!(execution.result, Err(JmcpError::Validation(_))));
+            let state = state.lock().unwrap();
+            assert!(!state.locked);
+            assert!(
+                state
+                    .events
+                    .iter()
+                    .all(|op| !matches!(op, Op::Load | Op::Commit))
+            );
+        }
+    }
+
+    /// With no window open, rollback_config keeps its normal commit mode.
+    #[tokio::test]
+    async fn rollback_with_no_pending_window_is_unchanged() {
+        let state = Arc::new(Mutex::new(DeviceState::default()));
+        let mut backend = FakeBackend::new(state.clone());
+        let execution = run_fake(
+            &mut backend,
+            abort_request(3, CandidateMode::CommitConfirmed(5)),
+            Duration::from_secs(1),
+            Duration::from_millis(50),
+            &CancellationToken::new(),
+        )
+        .await;
+        assert!(matches!(
+            execution.result,
+            Ok(CandidateResult::Committed { .. })
+        ));
+        assert!(state.lock().unwrap().used_commit_confirmed);
     }
 
     #[tokio::test]
@@ -1448,6 +1586,7 @@ mod tests {
                 load_action: LoadAction::Merge,
                 tool: "rollback_config",
                 allow_plane_owned_writes: false,
+                abort_pending_commit_confirmed: false,
             },
             Duration::from_secs(1),
             Duration::from_millis(50),
@@ -1493,6 +1632,7 @@ mod tests {
                 load_action: LoadAction::Merge,
                 tool: "rollback_config",
                 allow_plane_owned_writes: false,
+                abort_pending_commit_confirmed: false,
             },
             Duration::from_secs(1),
             Duration::from_millis(50),
