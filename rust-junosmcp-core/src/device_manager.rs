@@ -8,7 +8,7 @@
 use crate::error::JmcpError;
 use crate::inventory::{AuthConfig, DeviceEntry, Inventory};
 use arc_swap::ArcSwap;
-use rustez::{Device, HostKeyVerification, SshConfigFile};
+use rustez::{Device, HostKeyVerification, RustEzError, SshConfigFile};
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
@@ -494,6 +494,34 @@ impl PooledDevice {
     }
 }
 
+/// Split a trailing `| display xml` pipe off `command`.
+///
+/// Over NETCONF the device ignores that pipe in `format="text"` and returns
+/// text, so the pipe is turned into the `<command format=...>` attribute
+/// instead. Only the last pipe stage qualifies, and not inside quotes.
+fn split_display_format(command: &str) -> Option<(&str, &'static str)> {
+    let (rest, stage) = command.rsplit_once('|')?;
+    let format = match stage.split_whitespace().collect::<Vec<_>>().as_slice() {
+        ["display", "xml"] => "xml",
+        // shortcut: `| display json` stays text until a rustnetconf release parses bare JSON replies; add "json" then.
+        _ => return None,
+    };
+    let quoted = |quote: char| rest.matches(quote).count() % 2 == 1;
+    if quoted('"') || quoted('\'') || !rest.ends_with(' ') {
+        return None;
+    }
+    Some((rest.trim_end(), format))
+}
+
+/// Run `command` through the CLI RPC, honouring a trailing `| display xml`
+/// by requesting that output format from the device.
+async fn cli_with_display_format(dev: &mut Device, command: &str) -> Result<String, RustEzError> {
+    let Some((bare_command, format)) = split_display_format(command) else {
+        return dev.cli(command).await;
+    };
+    dev.rpc()?.cli(bare_command, format).await
+}
+
 impl Deref for PooledDevice {
     type Target = Device;
     fn deref(&self) -> &Device {
@@ -761,7 +789,7 @@ impl DeviceManager {
     /// immediately. Returns the command output as a string.
     pub async fn run_cli(&self, router_name: &str, command: &str) -> Result<String, JmcpError> {
         let mut dev = self.open(router_name).await?;
-        match dev.cli(command).await {
+        match cli_with_display_format(&mut dev, command).await {
             Ok(output) => Ok(output),
             Err(err) if error_is_transient(&err.to_string()) => {
                 tracing::warn!(
@@ -771,7 +799,7 @@ impl DeviceManager {
                 );
                 drop(dev);
                 let mut fresh = self.open_fresh(router_name).await?;
-                Ok(fresh.cli(command).await?)
+                Ok(cli_with_display_format(&mut fresh, command).await?)
             }
             Err(err) => Err(err.into()),
         }
@@ -926,6 +954,28 @@ impl mecmcp_auth::DeviceAttributeSource for DeviceManager {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn display_format_pipe_is_split_only_when_it_is_the_last_unquoted_stage() {
+        assert_eq!(
+            split_display_format("show lldp neighbors | display xml"),
+            Some(("show lldp neighbors", "xml"))
+        );
+        assert_eq!(
+            split_display_format("show arp | match 10.0 |  display   xml "),
+            Some(("show arp | match 10.0", "xml"))
+        );
+        for command in [
+            "show arp",
+            "show arp | display json",
+            "show arp | display xml rpc",
+            "show arp | display xml | match x",
+            "show arp | match \"a | display xml",
+            "show arp | match a|display xml",
+        ] {
+            assert_eq!(split_display_format(command), None, "{command}");
+        }
+    }
 
     fn build_inventory(json: &str) -> Arc<Inventory> {
         let mut f = tempfile::NamedTempFile::new().unwrap();
