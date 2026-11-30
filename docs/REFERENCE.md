@@ -305,9 +305,17 @@ Juniper publishes no YANG for SRX on Junos OS Evolved, so an SRX, vSRX or
 cSRX on an EVO release (such as the SRX440) is answered from `junos-es`,
 with the warning "SRX on Junos OS Evolved: Juniper publishes no SRX EVO YANG;
 answered from junos-es". A cSRX is answered from `junos-es` with a warning on
-every result: its CLI is a reduced subset that refuses many catalog RPCs (on
-26.2R1.7: `show system uptime`, `show route`, `show arp`, `show chassis alarms`,
-`show ntp associations`, `show lldp neighbors`). As with any warning, config
+every result: its CLI is a reduced subset that refuses much of the catalog. On
+a cSRX each RPC hit also carries `csrx`, read from a probe of a real cSRX
+(`rust-junosmcp-core/catalog/platforms/csrx-<train>.json`, nearest probed train):
+`rpc` is how the bare RPC fared (`supported` with data, `empty` with no error
+and no data, `needs_args`, `refused`, `timeout`, `error`, or `not_probed` for
+non-`show` RPCs) and `cli` how its CLI
+form fared (`maps_to` means the cSRX parses that CLI as a different RPC, named
+in `cli_detail`). The two can differ: the RPC may run where the CLI is
+refused. `execute_junos_rpc` rejects an RPC the probe recorded as `refused`
+before sending it. Re-probe a new cSRX release with `just probe-csrx`, run
+read-only from a host holding the device key. As with any warning, config
 paths missing from the catalog are warned about, not rejected, on a cSRX.
 
 ### `lookup_junos_api`

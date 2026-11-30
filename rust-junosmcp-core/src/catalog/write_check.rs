@@ -626,7 +626,7 @@ mod tests {
                 major: 25,
                 minor: 4,
             },
-            Some(crate::catalog::SRX_EVO_WARNING),
+            Some(crate::catalog::Inexact::SrxEvo),
         );
         assert_eq!(
             check_config_paths(&catalog, &guessed, &set("set securty x"))

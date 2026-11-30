@@ -1,7 +1,7 @@
 //! `lookup_junos_api` — look up an RPC or configuration path in the embedded
 //! Junos API catalog for a device's Family and Release train.
 
-use crate::catalog::{Catalog, Family, Train, check_config_paths, family_for, train_for};
+use crate::catalog::{Catalog, Family, Inexact, Train, check_config_paths, family_for, train_for};
 use crate::device_manager::DeviceManager;
 use crate::error::JmcpError;
 use schemars::JsonSchema;
@@ -17,8 +17,8 @@ use tokio_util::sync::CancellationToken;
 pub const CATALOG_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long a router's detected Family and train are trusted.
 const CACHE_TTL: Duration = Duration::from_secs(15 * 60);
-/// A router's detected Family, train and the warning when the Family is inexact.
-pub type Detected = (Family, Train, Option<&'static str>);
+/// A router's detected Family, train and why the Family is inexact, if it is.
+pub type Detected = (Family, Train, Option<Inexact>);
 
 const DEFAULT_LIMIT: u8 = 10;
 const MAX_LIMIT: u8 = 50;
@@ -62,7 +62,7 @@ pub struct LookupApiArgs {
     pub timeout: u64,
 }
 
-/// A router's detected `(Family, Train, inexact warning)`, cached for 15 minutes
+/// A router's detected `(Family, Train, inexact)`, cached for 15 minutes
 /// so repeated lookups do not reconnect to the device.
 #[derive(Default)]
 pub struct DeviceTrainCache {
@@ -231,7 +231,7 @@ fn skipped_warning(router: &str, error: &JmcpError) -> String {
     )
 }
 
-/// Maps a device's facts to its `(Family, Train, inexact warning)`, or a validation
+/// Maps a device's facts to its `(Family, Train, inexact)`, or a validation
 /// error when the model or release is outside the catalog.
 pub fn detect_from_facts(router: &str, model: &str, version: &str) -> Result<Detected, JmcpError> {
     let unsupported = || {
@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(family("EX2300-24T", "23.4R2-S1.3"), Family::JunosEx);
         assert_eq!(
             detect_from_facts("r", "CSRX", "26.2R1.7").unwrap().2,
-            Some(crate::catalog::CSRX_WARNING)
+            Some(crate::catalog::Inexact::Csrx)
         );
         assert_eq!(
             detect_from_facts("r", "SRX440", "25.4X300-D40.2-EVO").unwrap(),
@@ -351,7 +351,7 @@ mod tests {
                     major: 25,
                     minor: 4
                 },
-                Some(crate::catalog::SRX_EVO_WARNING)
+                Some(crate::catalog::Inexact::SrxEvo)
             )
         );
     }

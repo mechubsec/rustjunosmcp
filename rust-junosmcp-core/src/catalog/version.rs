@@ -128,21 +128,40 @@ pub const CSRX_WARNING: &str = "cSRX runs a reduced junos-es CLI that refuses ma
      (on 26.2R1.7: show system uptime, show route, show arp, show chassis alarms, \
      show ntp associations, show lldp neighbors); a catalog hit does not mean the cSRX accepts it";
 
-/// The Family of a device from its reported model and version, and the
-/// warning when that Family is inexact for the device (`None` when exact).
+/// Why a Family only approximates a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Inexact {
+    /// SRX on Junos OS Evolved, answered from junos-es ([`SRX_EVO_WARNING`]).
+    SrxEvo,
+    /// cSRX, whose CLI is a reduced junos-es ([`CSRX_WARNING`]).
+    Csrx,
+}
+
+impl Inexact {
+    /// The warning a Resolution carries for this device.
+    pub fn warning(self) -> &'static str {
+        match self {
+            Self::SrxEvo => SRX_EVO_WARNING,
+            Self::Csrx => CSRX_WARNING,
+        }
+    }
+}
+
+/// The Family of a device from its reported model and version, and why
+/// that Family is inexact for the device (`None` when exact).
 ///
 /// SRX, vSRX and cSRX models are `junos-es`; a cSRX is inexact
-/// ([`CSRX_WARNING`]), and so is any SRX on a `-EVO` release
-/// ([`SRX_EVO_WARNING`]). Any other `-EVO` version is `junos-evo`, EX models
+/// ([`Inexact::Csrx`]), and so is any SRX on a `-EVO` release
+/// ([`Inexact::SrxEvo`]). Any other `-EVO` version is `junos-evo`, EX models
 /// `junos-ex`. Anything else returns `None`.
-pub fn family_for(model: &str, version: &str) -> Option<(Family, Option<&'static str>)> {
+pub fn family_for(model: &str, version: &str) -> Option<(Family, Option<Inexact>)> {
     let evo = version.to_ascii_uppercase().contains("-EVO");
     let model = model.trim().to_ascii_lowercase();
     if model.starts_with("csrx") {
-        return Some((Family::JunosEs, Some(CSRX_WARNING)));
+        return Some((Family::JunosEs, Some(Inexact::Csrx)));
     }
     if model.starts_with("srx") || model.starts_with("vsrx") {
-        return Some((Family::JunosEs, evo.then_some(SRX_EVO_WARNING)));
+        return Some((Family::JunosEs, evo.then_some(Inexact::SrxEvo)));
     }
     if evo {
         return Some((Family::JunosEvo, None));
@@ -187,19 +206,19 @@ mod tests {
             (
                 "SRX440",
                 "25.4X300-D40.2-EVO",
-                Some((Family::JunosEs, Some(SRX_EVO_WARNING))),
+                Some((Family::JunosEs, Some(Inexact::SrxEvo))),
             ),
             ("PTX10001", "25.4R1.9-EVO", Some((Family::JunosEvo, None))),
             ("EX2300-C-12P", "23.4R2-S2.1", Some((Family::JunosEx, None))),
             (
                 "csrx",
                 "26.2R1.7",
-                Some((Family::JunosEs, Some(CSRX_WARNING))),
+                Some((Family::JunosEs, Some(Inexact::Csrx))),
             ),
             (
                 "cSRX",
                 "26.2R1.7",
-                Some((Family::JunosEs, Some(CSRX_WARNING))),
+                Some((Family::JunosEs, Some(Inexact::Csrx))),
             ),
             ("vSRX3", "24.2R2-S5.5", Some((Family::JunosEs, None))),
             ("SRX345", "23.4R2", Some((Family::JunosEs, None))),

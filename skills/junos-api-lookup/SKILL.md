@@ -49,8 +49,12 @@ catalog of every operational RPC and configuration path per **Family**
 A `warning` on a lookup or RPC result means the answer came from a nearby
 release train, the train has catalog gaps, or the Family only approximates the
 device: an SRX on Junos OS Evolved is answered from `junos-es`, and a cSRX runs
-a reduced `junos-es` CLI that refuses many catalog RPCs (`show route`, `show
-arp`, `show system uptime` and others on 26.2). A model the catalog does
+a reduced `junos-es` CLI that refuses much of the catalog. On a cSRX every RPC
+hit carries `csrx`, from probing a real cSRX: use the RPC when `csrx.rpc` is
+`supported` (through `execute_junos_rpc`, even if `csrx.cli` is `refused`),
+never a `refused` one, read `empty` as "the cSRX gave nothing back" (the
+route table is one: `get-route-information` replies empty), and treat `maps_to` as a CLI that silently means
+something else on the cSRX. A model the catalog does
 not cover (MX, QFX) is an error, not a warning; pass `family` + `release` to
 look up a nearby one. The name or argument may not exist
 on this device. Verify with a cheap read (`show ... | count`, or retry the CLI

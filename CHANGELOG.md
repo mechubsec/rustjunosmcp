@@ -32,6 +32,18 @@ All notable user-facing changes are recorded here. Format loosely follows
   `yaml_serde` + `libyaml-rs`; see the dependency review in
   `docs/REFERENCE.md`.
 
+- On a cSRX, every `lookup_junos_api` RPC hit carries `csrx`: how cSRX
+  26.2R1.7 handled the bare RPC and its CLI when probed (`supported`, `empty`,
+  `needs_args`, `refused`, `maps_to`, ...). Of 2,305 junos-es 26.2 `show` RPCs,
+  the cSRX returned data for 333, needed an argument for 135, replied empty for
+  21 (the route table among them) and refused 1,797. `execute_junos_rpc`
+  rejects a refused RPC before sending it. Data in
+  `rust-junosmcp-core/catalog/platforms/`, regenerated read-only with
+  `just probe-csrx` (`scripts/catalog/probe_platform.py`).
+- Overlay notes corrected for cSRX: `show interfaces terse` reads `terse` as an
+  interface name and returns nothing; `get-route-information` replies empty;
+  `get-system-uptime-information` is refused.
+
 ### Changed
 
 - `load_and_commit_config`, `commit_check_config`,
