@@ -46,11 +46,17 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Changed
 
-- `execute_junos_command` honours a trailing `| display xml`: it asks the
-  device for XML output instead of text, which Junos returned before because it
-  ignores that pipe over NETCONF. The allowlist still checks the command as
-  sent. `| display json` still returns text until a rustnetconf release can
-  parse bare JSON replies.
+- `execute_junos_command` honours a trailing `| display xml` or
+  `| display json`: it asks the device for that output format instead of text,
+  which Junos returned before because it ignores the pipe over NETCONF. The
+  allowlist still checks the command as sent.
+- rustnetconf 0.19.4: a Junos OS Evolved command whose service is down (bare
+  `protocol: operation-failed` / `error: ...` text) is now an error carrying
+  the device's message instead of a parse failure.
+- mecmcp 0.37.0: Junos output redaction no longer masks ordinary words such
+  as `session`, `secret` or `key` (`show security flow session`, `RT_FLOW`
+  syslog lines, `Session ID:` rows). Values after a secret keyword are still
+  masked.
 - `rollback_config` now works while a commit-confirmed window is open, as the
   way to abandon the change: only version 1 (the pre-change config) is
   accepted, it commits plainly (never a new confirmed commit, whatever

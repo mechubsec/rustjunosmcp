@@ -256,10 +256,9 @@ fn execute_command_display_xml_requests_xml_format() {
     assert_eq!(denied.get("isError"), Some(&json!(true)), "{denied}");
 }
 
-/// Bug 16 (json) and bug 17 need rustnetconf's bare-text repair, which is not
-/// in the pinned registry release yet; run with `--ignored` after the bump.
+/// Bug 16 (json) and bug 17: rustnetconf 0.19.4 parses a bare JSON reply and
+/// a Junos OS Evolved bare-text failure.
 #[test]
-#[ignore = "needs rustnetconf with the bare-text reply repair"]
 fn execute_command_display_json_and_evo_bare_text_error() {
     let (_fake, mut server, _dir) = start(script(vec![(
         "format=\"json\">show arp",

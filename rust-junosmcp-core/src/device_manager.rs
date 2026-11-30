@@ -494,7 +494,7 @@ impl PooledDevice {
     }
 }
 
-/// Split a trailing `| display xml` pipe off `command`.
+/// Split a trailing `| display xml` or `| display json` pipe off `command`.
 ///
 /// Over NETCONF the device ignores that pipe in `format="text"` and returns
 /// text, so the pipe is turned into the `<command format=...>` attribute
@@ -503,7 +503,7 @@ fn split_display_format(command: &str) -> Option<(&str, &'static str)> {
     let (rest, stage) = command.rsplit_once('|')?;
     let format = match stage.split_whitespace().collect::<Vec<_>>().as_slice() {
         ["display", "xml"] => "xml",
-        // shortcut: `| display json` stays text until a rustnetconf release parses bare JSON replies; add "json" then.
+        ["display", "json"] => "json",
         _ => return None,
     };
     let quoted = |quote: char| rest.matches(quote).count() % 2 == 1;
@@ -514,12 +514,35 @@ fn split_display_format(command: &str) -> Option<(&str, &'static str)> {
 }
 
 /// Run `command` through the CLI RPC, honouring a trailing `| display xml`
-/// by requesting that output format from the device.
+/// or `| display json` by requesting that output format from the device.
 async fn cli_with_display_format(dev: &mut Device, command: &str) -> Result<String, RustEzError> {
     let Some((bare_command, format)) = split_display_format(command) else {
         return dev.cli(command).await;
     };
-    dev.rpc()?.cli(bare_command, format).await
+    let reply = dev.rpc()?.cli(bare_command, format).await?;
+    Ok(if format == "json" {
+        json_from_output(&reply)
+    } else {
+        reply
+    })
+}
+
+/// The JSON text inside the `<output xmlns=...>` element rustnetconf wraps a
+/// bare JSON reply in, unescaped; anything else is returned unchanged.
+fn json_from_output(reply: &str) -> String {
+    let body = reply
+        .trim()
+        .strip_prefix("<output")
+        .and_then(|rest| rest.split_once('>'))
+        .and_then(|(_, rest)| rest.strip_suffix("</output>"));
+    let Some(body) = body else {
+        return reply.to_owned();
+    };
+    body.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 impl Deref for PooledDevice {
@@ -965,9 +988,12 @@ mod tests {
             split_display_format("show arp | match 10.0 |  display   xml "),
             Some(("show arp | match 10.0", "xml"))
         );
+        assert_eq!(
+            split_display_format("show arp | display json"),
+            Some(("show arp", "json"))
+        );
         for command in [
             "show arp",
-            "show arp | display json",
             "show arp | display xml rpc",
             "show arp | display xml | match x",
             "show arp | match \"a | display xml",
@@ -975,6 +1001,13 @@ mod tests {
         ] {
             assert_eq!(split_display_format(command), None, "{command}");
         }
+    }
+
+    #[test]
+    fn json_reply_is_unwrapped_and_unescaped() {
+        let reply = "<output xmlns=\"urn:ietf:params:xml:ns:netconf:base:1.0\">{\"a\": &quot;x&lt;y&amp;amp;z&quot;}</output>";
+        assert_eq!(json_from_output(reply), "{\"a\": \"x<y&amp;z\"}");
+        assert_eq!(json_from_output("<rpc-error/>"), "<rpc-error/>");
     }
 
     fn build_inventory(json: &str) -> Arc<Inventory> {
