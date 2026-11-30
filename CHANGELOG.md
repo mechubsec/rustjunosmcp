@@ -46,6 +46,11 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Changed
 
+- `execute_junos_command` honours a trailing `| display xml`: it asks the
+  device for XML output instead of text, which Junos returned before because it
+  ignores that pipe over NETCONF. The allowlist still checks the command as
+  sent. `| display json` still returns text until a rustnetconf release can
+  parse bare JSON replies.
 - `load_and_commit_config`, `commit_check_config`,
   `render_and_apply_j2_template` (per device, when applying) and
   `create_junos_change_set` now check every configuration path against the
