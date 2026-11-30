@@ -476,7 +476,7 @@ mod tests {
     use super::*;
 
     fn resolution(major: u16, minor: u16) -> Resolution {
-        fixture_catalog().resolve(Family::JunosEs, Train { major, minor }, true)
+        fixture_catalog().resolve(Family::JunosEs, Train { major, minor }, None)
     }
 
     fn names(hits: &[RpcHit]) -> Vec<&str> {

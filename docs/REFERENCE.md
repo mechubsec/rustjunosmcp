@@ -304,7 +304,11 @@ An entry missing from such a train is assumed unchanged from the previous one.
 Juniper publishes no YANG for SRX on Junos OS Evolved, so an SRX, vSRX or
 cSRX on an EVO release (such as the SRX440) is answered from `junos-es`,
 with the warning "SRX on Junos OS Evolved: Juniper publishes no SRX EVO YANG;
-answered from junos-es".
+answered from junos-es". A cSRX is answered from `junos-es` with a warning on
+every result: its CLI is a reduced subset that refuses many catalog RPCs (on
+26.2R1.7: `show system uptime`, `show route`, `show arp`, `show chassis alarms`,
+`show ntp associations`, `show lldp neighbors`). As with any warning, config
+paths missing from the catalog are warned about, not rejected, on a cSRX.
 
 ### `lookup_junos_api`
 
@@ -316,7 +320,7 @@ carries the reply element tree (`output`), cut to 3 levels with
 `output_truncated: true` when deeper elements were left out; CLI and keyword
 hits carry none; a reply tree over 16 KB at 3 levels is cut shallower. A
 reply from a nearby train, another family (SRX on Junos OS Evolved is answered
-from junos-es), or a train with gaps carries a `warning`. With `router` it
+from junos-es), a cSRX (reduced CLI), or a train with gaps carries a `warning`. With `router` it
 reads device facts when its 15-minute train cache is cold; the cache is
 cleared by `reload_devices` and `upgrade_junos`.
 

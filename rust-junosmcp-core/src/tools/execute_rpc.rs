@@ -171,15 +171,14 @@ pub(crate) async fn run(
         }
     }
 
-    let (family, train, exact_family) = cache
+    let (family, train, inexact) = cache
         .detect(
             &dm,
             &args.device,
             deadline.saturating_duration_since(tokio::time::Instant::now()),
         )
         .await?;
-    let resolution =
-        crate::catalog::off_runtime(|| catalog.resolve_rpc(family, train, exact_family));
+    let resolution = crate::catalog::off_runtime(|| catalog.resolve_rpc(family, train, inexact));
     let hit = catalog.rpc(&resolution, &args.rpc).ok_or_else(|| {
         invalid(format!(
             "RPC {:?} is not in the {} catalog; use lookup_junos_api to find it",
@@ -343,7 +342,7 @@ mod tests {
                     major: 24,
                     minor: 2,
                 },
-                true,
+                None,
             ),
         );
         (
@@ -644,7 +643,7 @@ mod tests {
                 major: 24,
                 minor: 2,
             },
-            true,
+            None,
         );
         catalog.rpc(&resolution, rpc).unwrap().in_train
     }

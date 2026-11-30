@@ -537,7 +537,7 @@ mod tests {
     use super::*;
 
     fn resolution(major: u16, minor: u16) -> Resolution {
-        fixture_catalog().resolve(Family::JunosEs, Train { major, minor }, true)
+        fixture_catalog().resolve(Family::JunosEs, Train { major, minor }, None)
     }
 
     fn set(text: &str) -> ConfigPayload {
@@ -626,7 +626,7 @@ mod tests {
                 major: 25,
                 minor: 4,
             },
-            false,
+            Some(crate::catalog::SRX_EVO_WARNING),
         );
         assert_eq!(
             check_config_paths(&catalog, &guessed, &set("set securty x"))
@@ -828,7 +828,7 @@ mod tests {
             let train = super::super::train_for(release).unwrap();
             let res = Resolution {
                 warning: None,
-                ..catalog.resolve(family, train, true)
+                ..catalog.resolve(family, train, None)
             };
             if let Err(error) = check_config_paths(catalog, &res, &set(text)) {
                 failures.push(format!("{device}: {error}"));
@@ -844,7 +844,7 @@ mod tests {
                     major: 25,
                     minor: 4,
                 },
-                true,
+                None,
             );
             let res = Resolution {
                 warning: None,

@@ -19,7 +19,7 @@ use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub use lookup::{ConfigHit, RpcHit};
-pub use version::{Family, SRX_EVO_WARNING, Train, family_for, train_for};
+pub use version::{CSRX_WARNING, Family, SRX_EVO_WARNING, Train, family_for, train_for};
 pub use write_check::check_config_paths;
 
 use crate::error::JmcpError;
@@ -52,7 +52,7 @@ pub struct Resolution {
     /// `requested`, else the lowest the catalog has.
     pub used: Train,
     /// Set when the answer may not match the device: a different train, a
-    /// Family other than the device's (SRX on Junos OS Evolved), or catalog data
+    /// Family that only approximates the device (cSRX, SRX on Junos OS Evolved), or catalog data
     /// missing for the train. `None` means exact.
     pub warning: Option<String>,
 }
@@ -410,26 +410,36 @@ impl Catalog {
 
     /// Picks the catalog train to answer for `requested` on `family`.
     ///
-    /// `exact_family` is false when the Family was inferred rather than
-    /// matched to the device (SRX on Junos OS Evolved, see [`family_for`]).
+    /// `inexact` is the warning when the Family only approximates the device
+    /// (cSRX, SRX on Junos OS Evolved; see [`family_for`]), `None` when exact.
     /// Loads both the RPC and configuration data of `family`, and warns of
     /// gaps in either; [`resolve_rpc`](Self::resolve_rpc) and
     /// [`resolve_config`](Self::resolve_config) load one kind; production
     /// callers use those, so this is test-only.
     #[cfg(test)]
-    pub fn resolve(&self, family: Family, requested: Train, exact_family: bool) -> Resolution {
+    pub fn resolve(
+        &self,
+        family: Family,
+        requested: Train,
+        inexact: Option<&'static str>,
+    ) -> Resolution {
         self.resolve_in(
             family,
             requested,
-            exact_family,
+            inexact,
             self.rpc_data(family),
             self.config_data(family),
         )
     }
 
     /// [`resolve`](Self::resolve) for an RPC query: loads only the RPC data.
-    pub fn resolve_rpc(&self, family: Family, requested: Train, exact_family: bool) -> Resolution {
-        self.resolve_in(family, requested, exact_family, self.rpc_data(family), None)
+    pub fn resolve_rpc(
+        &self,
+        family: Family,
+        requested: Train,
+        inexact: Option<&'static str>,
+    ) -> Resolution {
+        self.resolve_in(family, requested, inexact, self.rpc_data(family), None)
     }
 
     /// [`resolve`](Self::resolve) for a configuration query: loads only the
@@ -438,22 +448,16 @@ impl Catalog {
         &self,
         family: Family,
         requested: Train,
-        exact_family: bool,
+        inexact: Option<&'static str>,
     ) -> Resolution {
-        self.resolve_in(
-            family,
-            requested,
-            exact_family,
-            None,
-            self.config_data(family),
-        )
+        self.resolve_in(family, requested, inexact, None, self.config_data(family))
     }
 
     fn resolve_in(
         &self,
         family: Family,
         requested: Train,
-        exact_family: bool,
+        inexact: Option<&'static str>,
         rpc: Option<&Data<RpcVariant>>,
         config: Option<&Data<ConfigEntry>>,
     ) -> Resolution {
@@ -477,16 +481,7 @@ impl Catalog {
                 "the catalog has no {family} {requested}; using the nearest train {used}"
             ));
         }
-        if !exact_family {
-            // An inexact junos-es is only ever inferred for SRX on EVO.
-            warnings.push(if family == Family::JunosEs {
-                SRX_EVO_WARNING.to_owned()
-            } else {
-                format!(
-                    "family {family} was not detected from the device; results are unverified for this device"
-                )
-            });
-        }
+        warnings.extend(inexact.map(str::to_owned));
         let gaps: Vec<String> = rpc
             .map(|data| data.gaps.as_slice())
             .unwrap_or_default()
@@ -536,14 +531,14 @@ mod tests {
 
     #[test]
     fn resolve_exact_has_no_warning() {
-        let res = fixture_catalog().resolve(Family::JunosEs, train(25, 4), true);
+        let res = fixture_catalog().resolve(Family::JunosEs, train(25, 4), None);
         assert_eq!(res.used, train(25, 4));
         assert_eq!(res.warning, None);
     }
 
     #[test]
     fn resolve_nearest_lower_train_warns() {
-        let res = fixture_catalog().resolve(Family::JunosEs, train(25, 2), true);
+        let res = fixture_catalog().resolve(Family::JunosEs, train(25, 2), None);
         assert_eq!(res.requested, train(25, 2));
         assert_eq!(res.used, train(24, 2));
         let warning = res.warning.unwrap();
@@ -552,21 +547,21 @@ mod tests {
 
     #[test]
     fn resolve_below_lowest_uses_lowest() {
-        let res = fixture_catalog().resolve(Family::JunosEs, train(23, 1), true);
+        let res = fixture_catalog().resolve(Family::JunosEs, train(23, 1), None);
         assert_eq!(res.used, train(23, 4));
         assert!(res.warning.unwrap().contains("23.4"));
     }
 
     #[test]
     fn resolve_guessed_family_warns() {
-        let res = fixture_catalog().resolve(Family::JunosEs, train(25, 4), false);
+        let res = fixture_catalog().resolve(Family::JunosEs, train(25, 4), Some(SRX_EVO_WARNING));
         assert_eq!(res.used, train(25, 4));
         assert_eq!(res.warning.unwrap(), SRX_EVO_WARNING);
     }
 
     #[test]
     fn resolve_gap_train_warns_incomplete() {
-        let res = fixture_catalog().resolve(Family::JunosEs, train(24, 2), true);
+        let res = fixture_catalog().resolve(Family::JunosEs, train(24, 2), None);
         assert_eq!(res.used, train(24, 2));
         let warning = res.warning.unwrap();
         assert!(
@@ -578,7 +573,7 @@ mod tests {
 
     #[test]
     fn resolve_family_absent_from_catalog_warns() {
-        let res = fixture_catalog().resolve(Family::JunosEx, train(24, 2), true);
+        let res = fixture_catalog().resolve(Family::JunosEx, train(24, 2), None);
         assert_eq!(res.used, train(24, 2));
         assert!(res.warning.unwrap().contains("no data for junos-ex"));
     }
@@ -586,7 +581,7 @@ mod tests {
     #[test]
     fn resolve_one_kind_loads_one_kind() {
         let catalog = Catalog::embedded_fresh();
-        catalog.resolve_rpc(Family::JunosEs, train(24, 4), true);
+        catalog.resolve_rpc(Family::JunosEs, train(24, 4), None);
         assert_eq!(
             catalog
                 .rpc_cli(Family::JunosEx, "get-arp-table-information")
@@ -597,7 +592,7 @@ mod tests {
             catalog.loaded(),
             [(true, false), (false, false), (false, false)]
         );
-        catalog.resolve_config(Family::JunosEs, train(24, 4), true);
+        catalog.resolve_config(Family::JunosEs, train(24, 4), None);
         assert_eq!(
             catalog.loaded(),
             [(true, true), (false, false), (false, false)]
@@ -615,7 +610,7 @@ mod tests {
     fn embedded_catalog_loads() {
         let catalog = Catalog::embedded();
         for family in Family::ALL {
-            let res = catalog.resolve(family, train(25, 4), true);
+            let res = catalog.resolve(family, train(25, 4), None);
             assert_eq!(res.used, train(25, 4), "{family}");
             let hits = catalog.lookup_rpc(&res, "show version", 5);
             assert!(
@@ -628,7 +623,7 @@ mod tests {
                 "{family}"
             );
         }
-        let srx = catalog.resolve(Family::JunosEs, train(24, 4), true);
+        let srx = catalog.resolve(Family::JunosEs, train(24, 4), None);
         let set_lines = [
             "system name-server 1.1.1.2 routing-instance mgmt_junos",
             "interfaces ge-0/0/0 unit 0 family inet address 10.0.0.1/24",

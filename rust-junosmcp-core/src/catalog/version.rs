@@ -122,26 +122,33 @@ pub fn train_for(version: &str) -> Option<Train> {
 pub const SRX_EVO_WARNING: &str =
     "SRX on Junos OS Evolved: Juniper publishes no SRX EVO YANG; answered from junos-es";
 
-/// The Family of a device from its reported model and version, and whether
-/// that Family is exact for the device.
+/// Why a cSRX is answered inexactly: its CLI is a small subset of junos-es.
+/// Examples were refused by cSRX 26.2R1.7 in the bench lab.
+pub const CSRX_WARNING: &str = "cSRX runs a reduced junos-es CLI that refuses many catalog RPCs \
+     (on 26.2R1.7: show system uptime, show route, show arp, show chassis alarms, \
+     show ntp associations, show lldp neighbors); a catalog hit does not mean the cSRX accepts it";
+
+/// The Family of a device from its reported model and version, and the
+/// warning when that Family is inexact for the device (`None` when exact).
 ///
-/// SRX, vSRX and cSRX models are `junos-es`; on a `-EVO` release that is
-/// inexact (see [`SRX_EVO_WARNING`]). Any other `-EVO` version is
-/// `junos-evo`, EX models `junos-ex`. Anything else returns `None`.
-pub fn family_for(model: &str, version: &str) -> Option<(Family, bool)> {
+/// SRX, vSRX and cSRX models are `junos-es`; a cSRX is inexact
+/// ([`CSRX_WARNING`]), and so is any SRX on a `-EVO` release
+/// ([`SRX_EVO_WARNING`]). Any other `-EVO` version is `junos-evo`, EX models
+/// `junos-ex`. Anything else returns `None`.
+pub fn family_for(model: &str, version: &str) -> Option<(Family, Option<&'static str>)> {
     let evo = version.to_ascii_uppercase().contains("-EVO");
     let model = model.trim().to_ascii_lowercase();
-    if ["srx", "vsrx", "csrx"]
-        .iter()
-        .any(|prefix| model.starts_with(prefix))
-    {
-        return Some((Family::JunosEs, !evo));
+    if model.starts_with("csrx") {
+        return Some((Family::JunosEs, Some(CSRX_WARNING)));
+    }
+    if model.starts_with("srx") || model.starts_with("vsrx") {
+        return Some((Family::JunosEs, evo.then_some(SRX_EVO_WARNING)));
     }
     if evo {
-        return Some((Family::JunosEvo, true));
+        return Some((Family::JunosEvo, None));
     }
     if model.starts_with("ex") {
-        return Some((Family::JunosEx, true));
+        return Some((Family::JunosEx, None));
     }
     None
 }
@@ -180,14 +187,22 @@ mod tests {
             (
                 "SRX440",
                 "25.4X300-D40.2-EVO",
-                Some((Family::JunosEs, false)),
+                Some((Family::JunosEs, Some(SRX_EVO_WARNING))),
             ),
-            ("PTX10001", "25.4R1.9-EVO", Some((Family::JunosEvo, true))),
-            ("EX2300-C-12P", "23.4R2-S2.1", Some((Family::JunosEx, true))),
-            ("csrx", "26.2R1.7", Some((Family::JunosEs, true))),
-            ("cSRX", "26.2R1.7", Some((Family::JunosEs, true))),
-            ("vSRX3", "24.2R2-S5.5", Some((Family::JunosEs, true))),
-            ("SRX345", "23.4R2", Some((Family::JunosEs, true))),
+            ("PTX10001", "25.4R1.9-EVO", Some((Family::JunosEvo, None))),
+            ("EX2300-C-12P", "23.4R2-S2.1", Some((Family::JunosEx, None))),
+            (
+                "csrx",
+                "26.2R1.7",
+                Some((Family::JunosEs, Some(CSRX_WARNING))),
+            ),
+            (
+                "cSRX",
+                "26.2R1.7",
+                Some((Family::JunosEs, Some(CSRX_WARNING))),
+            ),
+            ("vSRX3", "24.2R2-S5.5", Some((Family::JunosEs, None))),
+            ("SRX345", "23.4R2", Some((Family::JunosEs, None))),
             ("MX204", "23.4R1", None),
         ];
         for (model, version, expected) in cases {

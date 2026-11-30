@@ -212,7 +212,7 @@ mod tests {
                     major: 25,
                     minor: 4,
                 },
-                true,
+                None,
             ),
         );
         let result = handle_with_cancel(
