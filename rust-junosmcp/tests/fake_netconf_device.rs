@@ -49,8 +49,7 @@ fn start(script: Script) -> (FakeNetconf, StdioChild, tempfile::TempDir) {
     // RPCs the tests call (facts, and execute_junos_rpc's get-arp-table-information).
     let mut devices: Value =
         serde_json::from_slice(&std::fs::read(inventory.path()).unwrap()).unwrap();
-    devices["_blocklist_defaults"] =
-        json!({ "mode": "allowlist", "allow": ["show version", "show arp"] });
+    devices["_blocklist_defaults"] = json!({ "mode": "allowlist", "allow": ["show version", "show arp"], "allowed_pipes": ["display xml", "display json"] });
     std::fs::write(inventory.path(), devices.to_string()).unwrap();
     let server = spawn_stdio_server_with_protocol(
         &[
@@ -221,4 +220,74 @@ fn execute_junos_rpc_redacts_secrets_in_the_device_reply() {
     );
     // The catalog RPC name is not device data and must not be mangled.
     assert!(text.contains("get-arp-table-information"), "{resp}");
+}
+
+/// Bug 16: a trailing `| display xml` must reach the device as
+/// `<command format="xml">` (the pipe stripped), not as text, and the pipe is
+/// still policy-checked (`start` allows `display xml`/`display json` only).
+#[test]
+fn execute_command_display_xml_requests_xml_format() {
+    let (fake, mut server, _dir) = start(script(vec![(
+        "format=\"xml\">show arp",
+        "<arp-table-information><arp-table-entry><ip-address>192.0.2.7</ip-address>\
+         </arp-table-entry></arp-table-information>"
+            .to_string(),
+    )]));
+    let resp = call_tool(
+        &mut server,
+        "execute_junos_command",
+        json!({ "device": "fake", "command": "show arp | display xml" }),
+    );
+    assert_ne!(resp.get("isError"), Some(&json!(true)), "{resp}");
+    assert!(resp.to_string().contains("<ip-address>192.0.2.7"), "{resp}");
+    assert!(
+        fake.requests()
+            .iter()
+            .all(|request| !request.contains("display")),
+        "{:?}",
+        fake.requests()
+    );
+
+    let denied = call_tool(
+        &mut server,
+        "execute_junos_command",
+        json!({ "device": "fake", "command": "show arp | display json | save /tmp/x" }),
+    );
+    assert_eq!(denied.get("isError"), Some(&json!(true)), "{denied}");
+}
+
+/// Bug 16 (json) and bug 17 need rustnetconf's bare-text repair, which is not
+/// in the pinned registry release yet; run with `--ignored` after the bump.
+#[test]
+#[ignore = "needs rustnetconf with the bare-text reply repair"]
+fn execute_command_display_json_and_evo_bare_text_error() {
+    let (_fake, mut server, _dir) = start(script(vec![(
+        "format=\"json\">show arp",
+        "\n{\n \"arp\" : [ { \"data\" : \"a<b&c\" } ]\n}\n".to_string(),
+    )]));
+    let resp = call_tool(
+        &mut server,
+        "execute_junos_command",
+        json!({ "device": "fake", "command": "show arp | display json" }),
+    );
+    assert_ne!(resp.get("isError"), Some(&json!(true)), "{resp}");
+    assert!(resp.to_string().contains("a<b&c"), "{resp}");
+
+    let (_fake, mut server, _dir) = start(script(vec![(
+        "show arp",
+        "\nprotocol: operation-failed\nerror: the l2cpd-service subsystem is not running\n"
+            .to_string(),
+    )]));
+    let resp = call_tool(
+        &mut server,
+        "execute_junos_command",
+        json!({ "device": "fake", "command": "show arp" }),
+    );
+    assert_eq!(resp.get("isError"), Some(&json!(true)), "{resp}");
+    let text = resp.to_string();
+    assert!(
+        text.contains("l2cpd-service subsystem is not running"),
+        "{resp}"
+    );
+    assert!(!text.contains("significant text"), "{resp}");
 }
