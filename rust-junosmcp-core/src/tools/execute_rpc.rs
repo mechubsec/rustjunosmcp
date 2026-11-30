@@ -185,6 +185,14 @@ pub(crate) async fn run(
             args.rpc, resolution.family
         ))
     })?;
+    if let Some(csrx) = hit.csrx.as_ref().filter(|csrx| csrx.rpc_refused()) {
+        return Err(invalid(format!(
+            "RPC {:?} is refused by cSRX (probed on {}: {}); lookup_junos_api shows which RPCs this cSRX accepts",
+            args.rpc,
+            csrx.probed,
+            csrx.rpc_detail.as_deref().unwrap_or("refused")
+        )));
+    }
     if !is_show(&hit.cli) {
         return Err(invalid(format!(
             "RPC {:?} is not read-only (CLI equivalent {:?}); execute_junos_rpc only runs `show` RPCs",
@@ -395,6 +403,28 @@ mod tests {
         args.max_bytes = Some(10);
         let err = run_err(None, args).await.to_string();
         assert!(err.contains("max_bytes"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn rpc_refused_by_the_probed_csrx_never_reaches_the_device() {
+        let (dm, policy, cache) = setup(allow(r#""show""#).as_deref());
+        let csrx = (
+            Family::JunosEs,
+            Train {
+                major: 26,
+                minor: 2,
+            },
+            Some(crate::catalog::Inexact::Csrx),
+        );
+        cache.put("r1", csrx);
+        let mut commands = Vec::new();
+        let args = call("get-system-uptime-information", &[]);
+        let err = run(Catalog::embedded(), args, dm, policy, &cache, &mut commands)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("refused by cSRX"), "{err}");
+        assert!(commands.is_empty(), "{commands:?}");
     }
 
     #[tokio::test]

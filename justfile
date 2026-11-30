@@ -60,3 +60,9 @@ catalog:
     uv run --with pyang==2.6.1 --with 'setuptools<81' python -W ignore::UserWarning \
         scripts/catalog/generate.py "$dir" rust-junosmcp-core/catalog/data \
         --notes rust-junosmcp-core/catalog/notes
+
+# Runs on a host holding the device key; about an hour per train. Read-only.
+# Probe which junos-es `show` RPCs a cSRX accepts into catalog/platforms/csrx-<train>.json.
+probe-csrx host port user key known_hosts:
+    python3 -I scripts/catalog/probe_platform.py rust-junosmcp-core/catalog/data/rpc-junos-es.json.gz \
+        junos-es {{host}} {{port}} {{user}} {{key}} {{known_hosts}} rust-junosmcp-core/catalog/platforms

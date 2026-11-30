@@ -3,7 +3,8 @@
 use serde::Serialize;
 
 use super::{
-    Catalog, ConfigEntry, Data, OutputTree, Resolution, RpcInput, RpcVariant, Text, Train,
+    Catalog, ConfigEntry, Data, Inexact, OutputTree, Resolution, RpcInput, RpcVariant, Text, Train,
+    platform::CsrxSupport,
 };
 
 /// An RPC as defined for a Resolution's train.
@@ -33,6 +34,9 @@ pub struct RpcHit {
     /// Generator guidance, when any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<Text>,
+    /// On a cSRX: how a probed cSRX handled this RPC and its CLI.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub csrx: Option<CsrxSupport>,
 }
 
 /// A Configuration path as defined for a Resolution's train.
@@ -105,6 +109,7 @@ fn cut_to_budget(tree: &OutputTree) -> (OutputTree, bool) {
 
 /// The hit for `variant`; `with_output` adds its reply tree (see [`cut_to_budget`]).
 fn rpc_hit(
+    res: &Resolution,
     data: &Data<RpcVariant>,
     name: &str,
     variant: &RpcVariant,
@@ -128,6 +133,9 @@ fn rpc_hit(
         output,
         output_truncated,
         note: variant.note.clone(),
+        csrx: (res.inexact == Some(Inexact::Csrx))
+            .then(|| super::platform::csrx_support(res.requested, name))
+            .flatten(),
     }
 }
 
@@ -220,7 +228,7 @@ impl Catalog {
             .get(&query)
             .and_then(|variants| rpc_variant(variants, res.used))
         {
-            return vec![rpc_hit(data, &query, variant, true, true)];
+            return vec![rpc_hit(res, data, &query, variant, true, true)];
         }
 
         let command = query.split('|').next().unwrap_or_default();
@@ -235,7 +243,7 @@ impl Catalog {
                 by_cli.clear();
             }
             if len == best {
-                by_cli.push(rpc_hit(data, name, variant, true, false));
+                by_cli.push(rpc_hit(res, data, name, variant, true, false));
             }
         }
         if !by_cli.is_empty() {
@@ -259,7 +267,7 @@ impl Catalog {
         ranked
             .into_iter()
             .take(limit)
-            .map(|(_, name, variant)| rpc_hit(data, name, variant, true, false))
+            .map(|(_, name, variant)| rpc_hit(res, data, name, variant, true, false))
             .collect()
     }
 
@@ -340,12 +348,12 @@ impl Catalog {
         let data = self.rpc_data(res.family)?;
         let variants = data.entries.get(name)?;
         if let Some(variant) = rpc_variant(variants, res.used) {
-            return Some(rpc_hit(data, name, variant, true, false));
+            return Some(rpc_hit(res, data, name, variant, true, false));
         }
         let newest = variants
             .iter()
             .max_by_key(|variant| variant.trains.iter().max().copied())?;
-        Some(rpc_hit(data, name, newest, false, false))
+        Some(rpc_hit(res, data, name, newest, false, false))
     }
 
     /// Whether a `set`-style token path (`["system", "name-server",

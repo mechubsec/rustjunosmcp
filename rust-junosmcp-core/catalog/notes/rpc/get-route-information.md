@@ -11,7 +11,7 @@ The argument shown is illustrative: confirm the exact name in the catalog `input
 
 ## Version gotchas
 
-- cSRX 26.2R1.7 (lab-verified 2026-11-27): the CLI has no `show route` command (`syntax error, expecting <command>`); the RPC is not available on cSRX.
+- cSRX 26.2R1.7 (lab-verified 2026-11-29): the CLI has no `show route` command (`syntax error, expecting <command>`), and the bare RPC replies with an empty `rpc-reply` (no error, no routes), so cSRX has no route-table read through either.
 
 ## Reference
 

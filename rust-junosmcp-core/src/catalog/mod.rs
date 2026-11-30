@@ -5,6 +5,7 @@
 //! queried, so a server that only talks to SRX never parses the EX or EVO data.
 
 mod lookup;
+pub mod platform;
 mod version;
 mod write_check;
 
@@ -19,7 +20,7 @@ use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub use lookup::{ConfigHit, RpcHit};
-pub use version::{CSRX_WARNING, Family, SRX_EVO_WARNING, Train, family_for, train_for};
+pub use version::{CSRX_WARNING, Family, Inexact, SRX_EVO_WARNING, Train, family_for, train_for};
 pub use write_check::check_config_paths;
 
 use crate::error::JmcpError;
@@ -55,6 +56,10 @@ pub struct Resolution {
     /// Family that only approximates the device (cSRX, SRX on Junos OS Evolved), or catalog data
     /// missing for the train. `None` means exact.
     pub warning: Option<String>,
+    /// Why the Family only approximates the device; a cSRX also gets
+    /// per-RPC support from [`platform`] on its hits.
+    #[serde(skip)]
+    pub inexact: Option<Inexact>,
 }
 
 /// Catalog text. The generated data repeats the same descriptions, types and
@@ -410,7 +415,7 @@ impl Catalog {
 
     /// Picks the catalog train to answer for `requested` on `family`.
     ///
-    /// `inexact` is the warning when the Family only approximates the device
+    /// `inexact` says why the Family only approximates the device
     /// (cSRX, SRX on Junos OS Evolved; see [`family_for`]), `None` when exact.
     /// Loads both the RPC and configuration data of `family`, and warns of
     /// gaps in either; [`resolve_rpc`](Self::resolve_rpc) and
@@ -421,7 +426,7 @@ impl Catalog {
         &self,
         family: Family,
         requested: Train,
-        inexact: Option<&'static str>,
+        inexact: Option<Inexact>,
     ) -> Resolution {
         self.resolve_in(
             family,
@@ -437,7 +442,7 @@ impl Catalog {
         &self,
         family: Family,
         requested: Train,
-        inexact: Option<&'static str>,
+        inexact: Option<Inexact>,
     ) -> Resolution {
         self.resolve_in(family, requested, inexact, self.rpc_data(family), None)
     }
@@ -448,7 +453,7 @@ impl Catalog {
         &self,
         family: Family,
         requested: Train,
-        inexact: Option<&'static str>,
+        inexact: Option<Inexact>,
     ) -> Resolution {
         self.resolve_in(family, requested, inexact, None, self.config_data(family))
     }
@@ -457,7 +462,7 @@ impl Catalog {
         &self,
         family: Family,
         requested: Train,
-        inexact: Option<&'static str>,
+        inexact: Option<Inexact>,
         rpc: Option<&Data<RpcVariant>>,
         config: Option<&Data<ConfigEntry>>,
     ) -> Resolution {
@@ -481,7 +486,13 @@ impl Catalog {
                 "the catalog has no {family} {requested}; using the nearest train {used}"
             ));
         }
-        warnings.extend(inexact.map(str::to_owned));
+        warnings.extend(inexact.map(|why| match (why, platform::csrx_probed(requested)) {
+            (Inexact::Csrx, Some(probed)) => format!(
+                "cSRX runs a reduced junos-es CLI; each RPC hit's `csrx` says how cSRX {probed} \
+                 handled the RPC and its CLI when probed: avoid `refused`, verify `not_probed`"
+            ),
+            _ => why.warning().to_owned(),
+        }));
         let gaps: Vec<String> = rpc
             .map(|data| data.gaps.as_slice())
             .unwrap_or_default()
@@ -507,6 +518,7 @@ impl Catalog {
             requested,
             used,
             warning: (!warnings.is_empty()).then(|| warnings.join("; ")),
+            inexact,
         }
     }
 }
@@ -554,7 +566,7 @@ mod tests {
 
     #[test]
     fn resolve_guessed_family_warns() {
-        let res = fixture_catalog().resolve(Family::JunosEs, train(25, 4), Some(SRX_EVO_WARNING));
+        let res = fixture_catalog().resolve(Family::JunosEs, train(25, 4), Some(Inexact::SrxEvo));
         assert_eq!(res.used, train(25, 4));
         assert_eq!(res.warning.unwrap(), SRX_EVO_WARNING);
     }
