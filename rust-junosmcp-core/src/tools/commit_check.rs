@@ -128,6 +128,7 @@ pub async fn handle_with_cancel(
             load_action,
             tool: "commit_check_config",
             allow_plane_owned_writes,
+            abort_pending_commit_confirmed: false,
         },
         timeout_dur,
         &ct,

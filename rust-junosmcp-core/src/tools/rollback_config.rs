@@ -103,6 +103,8 @@ pub async fn handle_with_cancel(
             load_action: rustez::LoadAction::Merge,
             tool: "rollback_config",
             allow_plane_owned_writes,
+            // Rollback 1 is the one commit that may abort a pending commit confirmed.
+            abort_pending_commit_confirmed: true,
         },
         timeout_dur,
         &ct,
@@ -144,6 +146,21 @@ pub async fn handle_with_cancel(
                     );
                 }
             }
+            if let Some(warning) = authority_warning {
+                result["warning"] = json!(warning);
+            }
+            Ok(result)
+        }
+        CandidateResult::CommittedAbortingWindow { diff } => {
+            // Rollback 1 over a pending commit confirmed: a plain commit that
+            // ended the window, whatever confirm_timeout_mins asked for.
+            let mut result = json!({
+                "committed": true,
+                "diff": diff,
+                "version": version,
+                "aborted_pending_commit_confirmed": true,
+                "message": "Rolled back to the pre-change config; the pending commit-confirmed window is ended (plain commit, no new confirm window)."
+            });
             if let Some(warning) = authority_warning {
                 result["warning"] = json!(warning);
             }

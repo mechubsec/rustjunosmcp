@@ -51,6 +51,13 @@ All notable user-facing changes are recorded here. Format loosely follows
   ignores that pipe over NETCONF. The allowlist still checks the command as
   sent. `| display json` still returns text until a rustnetconf release can
   parse bare JSON replies.
+- `rollback_config` now works while a commit-confirmed window is open, as the
+  way to abandon the change: only version 1 (the pre-change config) is
+  accepted, it commits plainly (never a new confirmed commit, whatever
+  `confirm_timeout_mins` says) and so ends the window, and any change set
+  record for that window is settled from the device. Other versions are
+  refused with a validation error; every other write tool is still refused
+  with `commit_confirmed_active`, whose message now names `rollback_config`.
 - `load_and_commit_config`, `commit_check_config`,
   `render_and_apply_j2_template` (per device, when applying) and
   `create_junos_change_set` now check every configuration path against the
