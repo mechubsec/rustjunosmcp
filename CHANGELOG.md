@@ -60,8 +60,9 @@ All notable user-facing changes are recorded here. Format loosely follows
 - rustnetconf 0.19.5: `| display json` now works on cSRX, whose reply root
   is prefixed (`<nc:rpc-reply>`); 0.19.4 still failed it with "significant
   text outside a reply payload".
-- mecmcp 0.37.1: `Session State: Valid` in `show security flow session` and
-  `JUNOS Key Management Daemon` in `show version` are no longer masked.
+- mecmcp 0.37.2: `Session State: Valid` in `show security flow session` and
+  `JUNOS Key Management Daemon [<release>]` in `show version` are no longer
+  masked.
 - `rollback_config` now works while a commit-confirmed window is open, as the
   way to abandon the change: only version 1 (the pre-change config) is
   accepted, it commits plainly (never a new confirmed commit, whatever
