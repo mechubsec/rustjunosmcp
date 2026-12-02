@@ -20,7 +20,8 @@ ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS} \
     RUSTFLAGS="-C force-frame-pointers=yes"
 
 # Fetch every git and registry dependency (mecmcp crates, rustnetconf) up front.
-RUN cargo fetch --locked
+# Retry: a transient DNS or TLS failure should not fail the whole build.
+RUN for attempt in 1 2 3 4 5; do cargo fetch --locked && exit 0; sleep 5; done; exit 1
 
 ENV CARGO_NET_OFFLINE=true
 
