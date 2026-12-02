@@ -16,12 +16,12 @@ WORKDIR /src
 ARG CARGO_BUILD_JOBS=4
 
 ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS} \
-    RUSTUP_TOOLCHAIN=1.100.0 \
     RUSTFLAGS="-C force-frame-pointers=yes"
 
-# Fetch every git and registry dependency (mecmcp crates, rustnetconf) up front.
-# Retry: a transient DNS or TLS failure should not fail the whole build.
-RUN for attempt in 1 2 3 4 5; do cargo fetch --locked && exit 0; sleep 5; done; exit 1
+# rust-toolchain.toml lists clippy and rustfmt; install them now so rustup does not need the network later.
+# Also fetch every git and registry dependency (mecmcp crates, rustnetconf) up front.
+RUN rustup component add clippy rustfmt \
+    && cargo fetch --locked
 
 ENV CARGO_NET_OFFLINE=true
 
