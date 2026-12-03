@@ -182,7 +182,7 @@ jobs:
         # Pinned past mecmcp#492, which adds the `audit_hmac_flag` manifest
         # key this repo's conformance.toml declares (MEC-1793). No mecmcp
         # tag covers it yet; repin to a tag once one is cut.
-        uses: mechubsec/mecmcp/packaging/conformance@501f251869f461c79ba725e47a2fcf6df7cd91dc
+        uses: mechubsec/mecmcp/packaging/conformance@9c20fb12cfbb64b6c7ef31141877fb6019a85fcc
         with:
           staging: staging
           manifest: staging/conformance.toml
