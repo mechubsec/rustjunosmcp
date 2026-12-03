@@ -633,6 +633,10 @@ pub struct UpgradeJunosArgs {
     /// Default 480 (8 min).
     #[serde(default = "default_reboot_wait_secs")]
     pub reboot_wait_secs: u64,
+    /// Append `no-validate` to the install command. Some branch SRX
+    /// major-release jumps (SRX345 24.2 to 25.4) need it. Default false.
+    #[serde(default)]
+    pub no_validate: bool,
 }
 
 #[cfg(test)]

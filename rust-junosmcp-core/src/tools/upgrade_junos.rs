@@ -405,8 +405,9 @@ pub fn evaluate_preflight(
             "image_size_bytes": facts.local_image_size,
             "device_var_free_bytes": free,
             "estimated_outage_seconds": ESTIMATED_OUTAGE_SECONDS,
+            "no_validate": args.no_validate,
             "preflight_blockers": [],
-            "warning": "DESTRUCTIVE: this will install a new Junos image and REBOOT the device, causing an outage of approximately 5–7 minutes. Re-call with confirm=true to proceed."
+            "warning": "DESTRUCTIVE: this will install a new Junos image and REBOOT the device, causing an outage of approximately 5–7 minutes (branch SRX major-release jumps can take 30–45 minutes; raise timeout and reboot_wait_secs to match). Re-call with confirm=true to proceed."
         });
         return PreflightDecision::ConfirmationRequired(payload);
     }
@@ -425,6 +426,7 @@ mod preflight_tests {
             confirm: false,
             timeout: 900,
             reboot_wait_secs: 480,
+            no_validate: false,
         }
     }
 
@@ -1058,10 +1060,7 @@ async fn run_destructive(
     // surfaces only after the RPC returns (or its session drops).
     let install_stdout = match select_cancel(ct, dm.open(&args.device)).await {
         Ok(mut dev) => {
-            let cmd = format!(
-                "request system software add /var/tmp/{} no-copy reboot",
-                args.source_path
-            );
+            let cmd = install_command(args);
             match dev.cli(&cmd).await {
                 Ok(out) => {
                     if ct.is_cancelled() {
@@ -1188,6 +1187,15 @@ pub(crate) fn build_transfer_args(args: &UpgradeJunosArgs) -> crate::tools::Tran
     }
 }
 
+/// The Phase 3 install CLI, with `no-validate` when the caller asked for it.
+fn install_command(args: &UpgradeJunosArgs) -> String {
+    let no_validate = if args.no_validate { " no-validate" } else { "" };
+    format!(
+        "request system software add /var/tmp/{} no-copy{no_validate} reboot",
+        args.source_path
+    )
+}
+
 #[cfg(test)]
 mod build_transfer_args_tests {
     use super::*;
@@ -1200,7 +1208,22 @@ mod build_transfer_args_tests {
             confirm: true,
             timeout,
             reboot_wait_secs: 480,
+            no_validate: false,
         }
+    }
+
+    #[test]
+    fn install_command_adds_no_validate_only_when_asked() {
+        let mut upgrade = args_with_timeout(900);
+        assert_eq!(
+            install_command(&upgrade),
+            "request system software add /var/tmp/junos-25.4R1.12.tgz no-copy reboot"
+        );
+        upgrade.no_validate = true;
+        assert_eq!(
+            install_command(&upgrade),
+            "request system software add /var/tmp/junos-25.4R1.12.tgz no-copy no-validate reboot"
+        );
     }
 
     #[test]
@@ -1313,6 +1336,7 @@ mod handle_early_exit_tests {
             confirm: false,
             timeout: 10,
             reboot_wait_secs: 5,
+            no_validate: false,
         }
     }
 
