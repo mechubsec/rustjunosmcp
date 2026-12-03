@@ -332,6 +332,22 @@ pub enum JmcpError {
         waited_secs: u64,
     },
 
+    /// The install session ended but the device never rebooted: its boot
+    /// time is unchanged and it still runs the old version (seen on branch
+    /// SRX 24.2 to 25.4). The server does not reboot it, because the install
+    /// may still be running.
+    #[error(
+        "device did not reboot after install [code=upgrade_not_rebooted]: router '{router}' still runs '{version}' and has been up since {booted}; confirm on the console that the install finished, then reboot it with request system reboot"
+    )]
+    UpgradeNotRebooted {
+        /// Name of the device that did not reboot.
+        router: String,
+        /// Junos version it still reports.
+        version: String,
+        /// Unchanged `System booted` timestamp.
+        booted: String,
+    },
+
     /// After reboot, device is running a different Junos version than
     /// expected. The install may have rolled back or failed silently.
     #[error(
@@ -881,6 +897,7 @@ impl JmcpError {
             Self::UpgradeInstallTimeout { .. } => "timeout",
             Self::UpgradeRebootTimeout { .. } => "timeout",
             Self::UpgradePostVerifyMismatch { .. } => "verify_mismatch",
+            Self::UpgradeNotRebooted { .. } => "verify_mismatch",
             Self::UpgradeOuterTimeout(_) => "timeout",
             Self::Timeout(_) => "timeout",
             Self::Cancelled => "cancelled",
@@ -1404,6 +1421,19 @@ mod tests {
         assert!(s.contains("[code=reboot_timeout]"), "got {s}");
         assert!(s.contains("vsrx-test10"), "got {s}");
         assert!(s.contains("480"), "got {s}");
+    }
+
+    #[test]
+    fn upgrade_not_rebooted_display_includes_code_version_and_boot_time() {
+        let s = JmcpError::UpgradeNotRebooted {
+            router: "srx-test1".into(),
+            version: "24.2R2-S5.3".into(),
+            booted: "2026-11-24 10:00:01 UTC".into(),
+        }
+        .to_string();
+        assert!(s.contains("[code=upgrade_not_rebooted]"), "got {s}");
+        assert!(s.contains("24.2R2-S5.3"), "got {s}");
+        assert!(s.contains("2026-11-24 10:00:01 UTC"), "got {s}");
     }
 
     #[test]

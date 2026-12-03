@@ -376,6 +376,7 @@ pub(super) fn tool_error_code(error: &rust_junosmcp_core::JmcpError) -> ToolErro
         | E::UpgradeInstallTimeout { .. }
         | E::UpgradeRebootTimeout { .. }
         | E::UpgradePostVerifyMismatch { .. }
+        | E::UpgradeNotRebooted { .. }
         | E::Cancelled
         | E::Rustez(_)
         | E::Io(_)
@@ -417,7 +418,24 @@ pub(super) fn coded_error(code: ToolErrorCode, raw: &str) -> CallToolResult {
 
 /// Coded result for a [`rust_junosmcp_core::JmcpError`].
 pub(super) fn coded_error_result(error: &rust_junosmcp_core::JmcpError) -> CallToolResult {
-    coded_error(tool_error_code(error), &error.to_string())
+    coded_error(tool_error_code(error), &error_message(error))
+}
+
+/// The error's text, with a host-key mismatch reworded: the last-mile
+/// redaction treats whatever follows "host key" as a secret and would drop
+/// both fingerprints.
+fn error_message(error: &rust_junosmcp_core::JmcpError) -> String {
+    let Some(rust_junosmcp_core::NetconfTransportError::HostKeyMismatch {
+        host,
+        expected,
+        actual,
+    }) = error.netconf_transport()
+    else {
+        return error.to_string();
+    };
+    format!(
+        "SSH fingerprint changed for {host} [code=host_key_changed]: pinned {expected}, device presents {actual}. If this follows a Junos upgrade or host-key regeneration, verify the new fingerprint on the device console, then replace its known_hosts entry (scripts/scan-known-hosts.sh); otherwise treat it as a possible man-in-the-middle."
+    )
 }
 
 /// Coded `unauthorized` result for a scope denial.
@@ -4787,6 +4805,32 @@ mod redact_last_mile_tests {
         assert_eq!(probe("verify_checksum")["code"], "outcome_unknown");
         let scope = scope_denied_result(&"token 't' lacks tool 'x'");
         assert_eq!(scope.structured_content.unwrap()["code"], "unauthorized");
+    }
+
+    /// A changed host key must reach the caller with both fingerprints; the
+    /// raw rustnetconf text redacts to `host key [REDACTED]`.
+    #[test]
+    fn host_key_mismatch_keeps_fingerprints_through_redaction() {
+        let err = rust_junosmcp_core::JmcpError::from(rustez::RustEzError::Netconf(
+            rustnetconf::error::NetconfError::Transport(
+                rustnetconf::error::TransportError::HostKeyMismatch {
+                    host: "192.0.2.10".into(),
+                    expected: "SHA256:pinnedAAAA1111+/bbb".into(),
+                    actual: "SHA256:presentedCCCC2222+/ddd".into(),
+                },
+            ),
+        ));
+        let mut structured = coded_error_result(&err)
+            .structured_content
+            .expect("coded error has a body");
+        redact_structured_content(&mut structured);
+        let message = structured["message"].as_str().unwrap();
+        assert!(message.contains("[code=host_key_changed]"), "{message}");
+        assert!(message.contains("SHA256:pinnedAAAA1111+/bbb"), "{message}");
+        assert!(
+            message.contains("SHA256:presentedCCCC2222+/ddd"),
+            "{message}"
+        );
     }
 
     /// The coded text block and structured message are byte-identical to the

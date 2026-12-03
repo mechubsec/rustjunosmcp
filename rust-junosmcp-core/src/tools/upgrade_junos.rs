@@ -1049,6 +1049,10 @@ async fn run_destructive(
         "upgrade_junos.phase_diag"
     );
 
+    // Boot time before the install, to tell "never rebooted" from a
+    // rollback if the version check below fails.
+    let booted_before = boot_time(&dm, &args.device).await;
+
     // Phase 3: install + reboot. Open a fresh session via the pool.
     //
     // Issue #44 Half A note: the `dev.cli(...)` install RPC is intentionally
@@ -1125,7 +1129,19 @@ async fn run_destructive(
                 async move { dm.run_cli(&router, "show version | match Junos:").await }
             },
         )
-        .await?
+        .await
+    };
+    let post_version_output = match post_version_output {
+        Ok(output) => output,
+        Err(err @ JmcpError::UpgradePostVerifyMismatch { .. }) => {
+            let booted_after = boot_time(&dm, &args.device).await;
+            return Err(classify_not_rebooted(
+                err,
+                booted_before.as_deref(),
+                booted_after.as_deref(),
+            ));
+        }
+        Err(err) => return Err(err),
     };
     let _ = &post_version_output;
     let phase4_done = Instant::now();
@@ -1171,6 +1187,96 @@ async fn run_destructive(
         response["warning"] = serde_json::Value::String(warning);
     }
     Ok(response)
+}
+
+/// The device's `System booted` timestamp, or `None` if it can't be read.
+/// Only used to classify a failed version check, so errors are swallowed.
+async fn boot_time(dm: &DeviceManager, router: &str) -> Option<String> {
+    let probe = dm.run_cli(router, "show system uptime | match \"System booted\"");
+    let output = tokio::time::timeout(std::time::Duration::from_secs(30), probe)
+        .await
+        .ok()?
+        .ok()?;
+    parse_boot_time(&output)
+}
+
+/// Extract `2026-11-24 10:00:01 UTC` from
+/// `System booted: 2026-11-24 10:00:01 UTC (1w2d 03:04 ago)`.
+fn parse_boot_time(output: &str) -> Option<String> {
+    let rest = output.split("System booted:").nth(1)?;
+    let line = rest.lines().next()?;
+    let stamp = line.split(" (").next()?.trim();
+    (!stamp.is_empty()).then(|| stamp.to_string())
+}
+
+/// Turn a post-verify mismatch into `UpgradeNotRebooted` when the boot time
+/// is known and unchanged; anything else keeps the original error.
+fn classify_not_rebooted(
+    err: JmcpError,
+    booted_before: Option<&str>,
+    booted_after: Option<&str>,
+) -> JmcpError {
+    let JmcpError::UpgradePostVerifyMismatch {
+        router, observed, ..
+    } = &err
+    else {
+        return err;
+    };
+    match (booted_before, booted_after) {
+        (Some(before), Some(after)) if before == after => JmcpError::UpgradeNotRebooted {
+            router: router.clone(),
+            version: observed.clone(),
+            booted: before.to_string(),
+        },
+        _ => err,
+    }
+}
+
+#[cfg(test)]
+mod not_rebooted_tests {
+    use super::*;
+
+    fn mismatch() -> JmcpError {
+        JmcpError::UpgradePostVerifyMismatch {
+            router: "srx-test1".into(),
+            expected: "25.4R1.12".into(),
+            observed: "24.2R2-S5.3".into(),
+        }
+    }
+
+    #[test]
+    fn parses_boot_time() {
+        let out = "System booted: 2026-11-24 10:00:01 UTC (1w2d 03:04 ago)\n";
+        assert_eq!(
+            parse_boot_time(out).as_deref(),
+            Some("2026-11-24 10:00:01 UTC")
+        );
+        assert_eq!(parse_boot_time("Current time: now\n"), None);
+    }
+
+    #[test]
+    fn unchanged_boot_time_means_not_rebooted() {
+        let t = Some("2026-11-24 10:00:01 UTC");
+        assert!(matches!(
+            classify_not_rebooted(mismatch(), t, t),
+            JmcpError::UpgradeNotRebooted { ref version, .. } if version == "24.2R2-S5.3"
+        ));
+    }
+
+    #[test]
+    fn changed_or_unknown_boot_time_keeps_mismatch() {
+        let before = Some("2026-11-24 10:00:01 UTC");
+        for after in [Some("2026-12-03 09:00:00 UTC"), None] {
+            assert!(matches!(
+                classify_not_rebooted(mismatch(), before, after),
+                JmcpError::UpgradePostVerifyMismatch { .. }
+            ));
+        }
+        assert!(matches!(
+            classify_not_rebooted(mismatch(), None, None),
+            JmcpError::UpgradePostVerifyMismatch { .. }
+        ));
+    }
 }
 
 /// Build the `TransferFileArgs` snapshot passed to `transfer_file::handle`

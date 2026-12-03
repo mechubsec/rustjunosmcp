@@ -13,6 +13,13 @@ All notable user-facing changes are recorded here. Format loosely follows
   some branch SRX major-release jumps (SRX345 24.2 to 25.4) need it. The tool
   description and plan warning now say those jumps take 30-45 min and which
   `timeout`/`reboot_wait_secs` to set, and state the staging and vmhost limits.
+- `upgrade_junos` reports `upgrade_not_rebooted` when the install session
+  ends but the device never reboots (boot time unchanged, still on the old
+  version), as seen on branch SRX 24.2 to 25.4. It does not reboot the
+  device itself, since the install may still be running.
+- A changed SSH host key now returns `host_key_changed` with the pinned and
+  presented SHA-256 fingerprints and how to re-pin; before, redaction cut
+  the message to `host key [REDACTED]`.
 - Embedded Junos API catalog (Juniper/yang commit pinned in
   `rust-junosmcp-core/catalog/SOURCE`, Apache-2.0, about 8.4 MB gzipped in the
   binary) and four tools. `lookup_junos_api` finds RPCs and config paths per
