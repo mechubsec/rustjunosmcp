@@ -1,0 +1,4 @@
+# Replaces the repo's .dockerignore for this build: it excludes docs/, which
+# the srx-core tests include_str! from (docs/superpowers/captures).
+target
+.git
