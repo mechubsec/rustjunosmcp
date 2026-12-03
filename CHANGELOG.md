@@ -8,6 +8,11 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Added
 
+- `upgrade_junos` takes `no_validate` (default false), which appends
+  `no-validate` to the install command and shows in the confirm=false plan;
+  some branch SRX major-release jumps (SRX345 24.2 to 25.4) need it. The tool
+  description and plan warning now say those jumps take 30-45 min and which
+  `timeout`/`reboot_wait_secs` to set, and state the staging and vmhost limits.
 - Embedded Junos API catalog (Juniper/yang commit pinned in
   `rust-junosmcp-core/catalog/SOURCE`, Apache-2.0, about 8.4 MB gzipped in the
   binary) and four tools. `lookup_junos_api` finds RPCs and config paths per

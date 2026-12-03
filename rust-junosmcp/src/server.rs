@@ -1982,7 +1982,7 @@ impl JmcpHandler {
 
     #[tool(
         name = "upgrade_junos",
-        description = "DESTRUCTIVE: installs a new Junos image and REBOOTS the device. Outage ~5-7 min. Requires confirm=true to proceed; first call with confirm=false returns a ConfirmationRequired error containing the upgrade plan (current version, target version, image, free disk, estimated outage). v1 supports standalone devices only; chassis clusters are refused."
+        description = "DESTRUCTIVE: installs a new Junos image and REBOOTS the device. Outage ~5-7 min on vSRX; branch SRX (SRX300 series) major-release jumps such as 24.2 to 25.4 take 30-45 min, so raise timeout (default 900 s, covers transfer + install + reboot) to about 3000 and reboot_wait_secs (default 480) to about 1200, and set no_validate=true if the install fails package validation. Requires confirm=true to proceed; first call with confirm=false returns a ConfirmationRequired error containing the upgrade plan (current version, target version, image, free disk, estimated outage). The image must already be in the MCP host staging directory (its free space limits image size); the tool copies it to the device /var/tmp. Uses request system software add, so vmhost platforms (e.g. SRX1600) are not supported. v1 supports standalone devices only; chassis clusters are refused."
     )]
     async fn upgrade_junos(
         &self,

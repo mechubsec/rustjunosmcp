@@ -61,6 +61,7 @@ async fn live_upgrade_round_trip() {
         confirm: true,
         timeout: 1800,         // 30 min ceiling
         reboot_wait_secs: 600, // 10 min reboot budget
+        no_validate: false,
     };
     let result = handle(
         args,
