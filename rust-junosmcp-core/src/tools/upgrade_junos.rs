@@ -333,8 +333,8 @@ pub enum PreflightDecision {
     ClusterUnsupported,
     /// Could not parse current Junos version.
     UnparseableVersion,
-    /// Could not parse storage output.
-    UnparseableStorage,
+    /// Could not parse storage output; carries the parser's reason.
+    UnparseableStorage(String),
     /// Device already running target version.
     AlreadyAtTarget {
         /// Current version string.
@@ -383,7 +383,10 @@ pub fn evaluate_preflight(
     }
     let free = match crate::tools::transfer_file::parse_storage_free_bytes(&facts.storage_output) {
         Ok(b) => b,
-        Err(_) => return PreflightDecision::UnparseableStorage,
+        Err(JmcpError::InsufficientDisk { message, .. }) => {
+            return PreflightDecision::UnparseableStorage(message);
+        }
+        Err(e) => return PreflightDecision::UnparseableStorage(e.to_string()),
     };
     let required = facts
         .local_image_size
@@ -950,9 +953,9 @@ fn finish_preflight(
             phase: "version_parse".into(),
             message: "could not parse Junos version from `show version`".into(),
         }),
-        PreflightDecision::UnparseableStorage => Err(JmcpError::DeviceProbeFailed {
+        PreflightDecision::UnparseableStorage(reason) => Err(JmcpError::DeviceProbeFailed {
             phase: "storage_parse".into(),
-            message: "could not parse free bytes from `show system storage`".into(),
+            message: format!("could not parse free bytes: {reason}"),
         }),
         PreflightDecision::AlreadyAtTarget { current_version } => Ok(serde_json::json!({
             "status": "already_at_target",

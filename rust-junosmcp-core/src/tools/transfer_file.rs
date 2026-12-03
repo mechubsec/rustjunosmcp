@@ -1200,6 +1200,7 @@ mod runner_tests {
 /// its own mount, we fall back to the `/.mount` row's `Avail`. Returns bytes.
 pub fn parse_storage_free_bytes(output: &str) -> Result<u64, JmcpError> {
     let mut root_mount_avail: Option<&str> = None;
+    let mut seen_mounts: Vec<&str> = Vec::new();
     for line in output.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with("Filesystem") {
@@ -1211,7 +1212,9 @@ pub fn parse_storage_free_bytes(output: &str) -> Result<u64, JmcpError> {
             continue;
         }
         let mount = fields[fields.len() - 1];
-        if mount == "/var" || mount == "/.mount/var" {
+        seen_mounts.push(mount);
+        // Branch SRX (SRX300 series) mounts /var at /cf/var (#675).
+        if mount == "/var" || mount == "/.mount/var" || mount == "/cf/var" {
             return parse_size_with_suffix(fields[3]);
         }
         if mount == "/.mount" {
@@ -1227,7 +1230,11 @@ pub fn parse_storage_free_bytes(output: &str) -> Result<u64, JmcpError> {
     Err(JmcpError::InsufficientDisk {
         free: 0,
         required: 0,
-        message: "no /var, /.mount/var, or /.mount row found in storage output".into(),
+        message: format!(
+            "no /var, /.mount/var, /cf/var or /.mount row found in `show system storage`; \
+             mount points seen: [{}]",
+            seen_mounts.join(", ")
+        ),
     })
 }
 
@@ -1282,10 +1289,28 @@ Filesystem      Size   Used  Avail Capacity   Mounted on
     #[test]
     fn errors_when_var_row_missing() {
         let s = "Filesystem  Size Used Avail Capacity Mounted on\n/dev/x 1G 0 1G 0% /\n";
-        assert!(matches!(
-            parse_storage_free_bytes(s),
-            Err(JmcpError::InsufficientDisk { .. })
-        ));
+        match parse_storage_free_bytes(s) {
+            Err(JmcpError::InsufficientDisk { message, .. }) => {
+                assert!(message.contains("mount points seen: [/]"), "{message}");
+            }
+            other => panic!("expected InsufficientDisk, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn finds_cf_var_mount_on_branch_srx() {
+        // SRX345 24.2R2-S5.3 (#675): /var is mounted at /cf/var.
+        let s = "\
+Filesystem              Size       Used      Avail  Capacity   Mounted on
+/dev/bo0s1a             868M       480M       318M       60%  /
+devfs                   1.0K       1.0K         0B      100%  /dev
+/dev/bo0s3e             182M       376K       167M        0%  /cf/var/log
+/dev/bo0s3f             5.0G       860M       3.7G       18%  /cf/var
+/cf/var/jail            5.0G       860M       3.7G       18%  /jail/var
+";
+        let n = parse_storage_free_bytes(s).unwrap();
+        // 3.7G ≈ 3_972_844_748
+        assert!((3_900_000_000..4_000_000_000).contains(&n), "got {n}");
     }
 
     #[test]
