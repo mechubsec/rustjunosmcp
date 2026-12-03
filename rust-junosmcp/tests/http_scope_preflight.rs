@@ -383,13 +383,13 @@ fn execute_authorized_batch_reaches_existing_transport_validation() {
         vec![json!([facade, direct]), facade, direct],
     );
     // rmcp accepts single JSON-RPC messages only. The batch passes preflight
-    // (also covered directly in unit tests), then fails protocol deserialization.
-    assert_eq!(responses[0].code, 415, "{}", responses[0].body);
-    assert!(
-        responses[0].body["raw"]
-            .as_str()
-            .unwrap()
-            .contains("fail to deserialize request body")
+    // (also covered directly in unit tests), then rmcp rejects it as an
+    // invalid JSON-RPC request.
+    assert_eq!(responses[0].code, 400, "{}", responses[0].body);
+    assert_eq!(
+        responses[0].body["error"]["code"], -32600,
+        "{}",
+        responses[0].body
     );
     assert_tool_success(&responses[1]);
     assert_tool_success(&responses[2]);
