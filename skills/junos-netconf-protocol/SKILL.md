@@ -44,7 +44,10 @@ rollback after N minutes unless a second, confirming commit arrives.
   `rollback_config`, template apply).
 - Closed by `confirm_junos_change_set` (change sets; only the principal that
   opened it can confirm) or `confirm_commit` (the other tools).
-- `rollback_config` is refused while a window is open. Confirm first.
+- While a window is open, every other write tool is refused with
+  `commit_confirmed_active`. To abandon the change instead of waiting for
+  the timer, call `rollback_config` with version 1 (the pre-change config):
+  it commits plainly and ends the window. Other versions are refused.
 - If the change cuts your own access, do not confirm; the device rolls back.
 
 ## Change-set lifecycle (two-person)
