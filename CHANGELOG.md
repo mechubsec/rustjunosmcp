@@ -12,6 +12,10 @@ All notable user-facing changes are recorded here. Format loosely follows
   with sequence, timestamp, user, client, comment and `pending_confirm`; `limit`
   1-50 (default 10). Junos prints no commit id in `show system commit`, so
   `sequence` plus `timestamp` is the citable revision (#672).
+- `srxmcp_status` reports the embedded catalog's identity: the Juniper/yang source
+  commit, release trains per family and overlay note count, read from a new
+  `catalog/data/manifest.json` the generator writes (a test fails if it drifts
+  from `SOURCE` or the data) (#720).
 - Lookup-quality benchmark for the embedded API catalog: 170 hand-written
   questions across `junos-es`, `junos-ex` and `junos-evo`, with recall@1 and
   recall@5 floors per family and kind gating CI

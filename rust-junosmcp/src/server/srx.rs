@@ -60,6 +60,7 @@ impl JmcpHandler {
             version: env!("CARGO_PKG_VERSION").to_string(),
             endpoint: "srxmcp".to_string(),
             uptime_seconds,
+            catalog: rust_junosmcp_core::catalog::identity().clone(),
         }
     }
 
@@ -376,7 +377,7 @@ mod server_tools_const_tests {
 impl JmcpHandler {
     #[tool(
         name = "srxmcp_status",
-        description = "Diagnostic — returns this server's version, endpoint name, and uptime in seconds."
+        description = "Diagnostic — returns this server's version, endpoint name, uptime in seconds, and the embedded Junos API catalog's identity (Juniper/yang source commit, trains per family, overlay note count)."
     )]
     async fn srxmcp_status(
         &self,
@@ -1386,6 +1387,8 @@ pub struct SrxmcpStatusResponse {
     pub version: String,
     pub endpoint: String,
     pub uptime_seconds: u64,
+    /// The embedded Junos API catalog: source commit, trains per family, note count.
+    pub catalog: rust_junosmcp_core::catalog::Identity,
 }
 
 #[cfg(test)]
@@ -1446,6 +1449,8 @@ mod scope_tests {
         assert_eq!(response.version, env!("CARGO_PKG_VERSION"));
         assert_eq!(response.endpoint, "srxmcp");
         assert!(response.uptime_seconds < 60);
+        assert_eq!(response.catalog.source.commit.len(), 40);
+        assert!(!response.catalog.families.is_empty());
     }
 
     #[test]

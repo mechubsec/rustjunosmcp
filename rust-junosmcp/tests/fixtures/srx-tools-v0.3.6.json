@@ -969,7 +969,7 @@
   },
   "srxmcp_status": {
     "name": "srxmcp_status",
-    "description": "Diagnostic — returns this server's version, endpoint name, and uptime in seconds.",
+    "description": "Diagnostic — returns this server's version, endpoint name, uptime in seconds, and the embedded Junos API catalog's identity (Juniper/yang source commit, trains per family, overlay note count).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,

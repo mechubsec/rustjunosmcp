@@ -1,6 +1,6 @@
 """Generate the embedded Junos API catalog (rpc-<family>.json.gz, config-<family>.json.gz) from a Juniper/yang checkout.
 
-Usage: generate.py <yang-checkout> <out-dir> [--notes DIR] [--commit SHA] [--jobs N]
+Usage: generate.py <yang-checkout> <out-dir> [--notes DIR] [--commit SHA] [--jobs N] [--manifest-only]
 Run with: uv run --with pyang==2.6.1 --with 'setuptools<81' python scripts/catalog/generate.py ...
 
 Handles the three Juniper/yang layouts:
@@ -211,6 +211,17 @@ def write_catalog(out_dir, stem, document):
     return path, len(raw)
 
 
+def write_manifest(out_dir, notes_dir):
+    """Write manifest.json: the Juniper/yang source, trains per family and note count, which srxmcp_status reports
+    without decoding the catalog. Read back from the written rpc-<family>.json.gz files."""
+    manifest = {"families": {}, "notes": len(list(notes_dir.glob("*/*.md"))) if notes_dir else 0}
+    for path in sorted(out_dir.glob("rpc-*.json.gz")):
+        document = json.loads(gzip.decompress(path.read_bytes()))
+        manifest["source"] = document["source"]
+        manifest["families"].update({family: document["trains"] for family in document["families"]})
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+
+
 def _train_key(train):
     major, minor = train.split(".")
     return int(major), int(minor)
@@ -233,9 +244,13 @@ def main(argv=None):
     parser.add_argument("out_dir", type=pathlib.Path)
     parser.add_argument("--notes", type=pathlib.Path)
     parser.add_argument("--commit", help="Juniper/yang commit (default: git HEAD of checkout)")
+    parser.add_argument("--manifest-only", action="store_true", help="only rewrite manifest.json from out_dir's data")
     parser.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
     args = parser.parse_args(argv)
 
+    if args.manifest_only:
+        write_manifest(args.out_dir, args.notes)
+        return None
     commit = _source_commit(parser, args.commit, args.checkout)
     jobs = list(discover(args.checkout))
     if not jobs:
@@ -281,6 +296,7 @@ def main(argv=None):
             counts[f"{stem}-{family}"] = len(entries)
 
     check_notes_match_entries(args.notes, names_by_kind)
+    write_manifest(args.out_dir, args.notes)
     for gap in gaps:
         print(f"gap: {gap['train']} {gap['family']} {gap['kind']} {gap['module']}: {gap['reason']}", file=sys.stderr)
     print(json.dumps({"files": files, "counts": counts, "gaps": len(gaps)}, indent=2))

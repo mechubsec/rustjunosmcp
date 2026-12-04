@@ -41,6 +41,36 @@ const EMBEDDED: [(&[u8], &[u8]); 3] = [
     ),
 ];
 
+/// What catalog this binary carries, read from `catalog/data/manifest.json`
+/// (written by the generator) so no catalog data is decoded to report it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Identity {
+    /// The Juniper/yang repository and commit the data was generated from.
+    pub source: IdentitySource,
+    /// Release trains the catalog covers, per Family name.
+    pub families: BTreeMap<String, Vec<String>>,
+    /// Number of hand-written overlay notes merged into the data.
+    pub notes: usize,
+}
+
+/// Where the catalog data came from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct IdentitySource {
+    /// Upstream repository, such as `Juniper/yang`.
+    pub repo: String,
+    /// Full commit SHA the data was generated from.
+    pub commit: String,
+}
+
+/// The embedded catalog's identity.
+pub fn identity() -> &'static Identity {
+    static IDENTITY: OnceLock<Identity> = OnceLock::new();
+    IDENTITY.get_or_init(|| {
+        serde_json::from_str(include_str!("../../catalog/data/manifest.json"))
+            .expect("catalog manifest.json is valid; the generator writes it")
+    })
+}
+
 /// Which Family and Release train a query runs against, and why it may not be
 /// an exact match for the device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -535,6 +565,27 @@ pub(crate) fn fixture_catalog() -> Catalog {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn manifest_matches_the_embedded_data_and_source() {
+        let manifest = identity();
+        let source = include_str!("../../catalog/SOURCE");
+        assert!(
+            source.contains(&manifest.source.commit),
+            "manifest commit differs from catalog/SOURCE; run `just catalog` or generate.py --manifest-only"
+        );
+        for family in Family::ALL {
+            let data = Catalog::embedded().rpc_data(family).unwrap();
+            let trains: Vec<String> = data.trains.iter().map(Train::to_string).collect();
+            assert_eq!(manifest.families[family.as_str()], trains, "{family}");
+        }
+        let notes_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/catalog/notes");
+        let notes = ["rpc", "config"]
+            .iter()
+            .map(|kind| std::fs::read_dir(format!("{notes_dir}/{kind}")).unwrap().count())
+            .sum::<usize>();
+        assert_eq!(manifest.notes, notes);
+    }
+
     use super::*;
 
     fn train(major: u16, minor: u16) -> Train {
