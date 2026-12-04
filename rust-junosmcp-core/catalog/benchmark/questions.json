@@ -1,0 +1,1364 @@
+[
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "which RPC shows BGP neighbor state",
+  "expect": [
+   "get-bgp-neighbor-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "bgp peers",
+  "expect": [
+   "get-bgp-neighbor-information",
+   "get-bgp-summary-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "show bgp summary",
+  "expect": [
+   "get-bgp-summary-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "ospf adjacencies",
+  "expect": [
+   "get-ospf-neighbor-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "show route summary",
+  "expect": [
+   "get-route-summary-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "look up a route for a given prefix in the routing table",
+  "expect": [
+   "get-route-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "list active flow sessions",
+  "expect": [
+   "get-flow-session-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "show security policies",
+  "expect": [
+   "get-firewall-policies"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "firewall rules",
+  "expect": [
+   "get-firewall-policies",
+   "get-firewall-policies-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "policy hit counts",
+  "expect": [
+   "get-security-policies-hit-count"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "IKE phase 1 security associations",
+  "expect": [
+   "get-ike-security-associations-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "is the ipsec vpn tunnel up",
+  "expect": [
+   "get-security-associations-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "ipsec statistics encrypted packets",
+  "expect": [
+   "get-ipsec-statistics-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "chassis cluster status",
+  "expect": [
+   "get-chassis-cluster-status"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "which node is primary in the HA pair",
+  "expect": [
+   "get-chassis-cluster-status"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "show chasis cluster interfaces",
+  "expect": [
+   "get-chassis-cluster-interfaces"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "source nat rule sets",
+  "expect": [
+   "get-source-nat-rule-sets-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "destination nat rules",
+  "expect": [
+   "get-destination-nat-rule-sets-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "static nat",
+  "expect": [
+   "get-static-nat-rule-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "screen ids status",
+  "expect": [
+   "get-security-screen-ids-status",
+   "get-security-screen-ids-data"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "IDP status and attack database version",
+  "expect": [
+   "get-idp-status-information",
+   "get-idp-security-package-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "security zones and their interfaces",
+  "expect": [
+   "get-zones-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "list interfaces and link state",
+  "expect": [
+   "get-interface-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "interface error counters",
+  "expect": [
+   "get-interface-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "how long has the box been up",
+  "expect": [
+   "get-system-uptime-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "what junos version is running",
+  "expect": [
+   "get-software-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "any active alarms",
+  "expect": [
+   "get-alarm-information",
+   "get-system-alarm-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "disk usage",
+  "expect": [
+   "get-system-storage"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "who is logged in to the device",
+  "expect": [
+   "get-system-users-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "ntp sync status",
+  "expect": [
+   "get-ntp-status-information",
+   "get-ntp-associations-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "hardware inventory and serial numbers",
+  "expect": [
+   "get-chassis-inventory"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "fan and temperature readings",
+  "expect": [
+   "get-environment-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "routing engine cpu and memory",
+  "expect": [
+   "get-route-engine-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "show arp",
+  "expect": [
+   "get-arp-table-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "license usage",
+  "expect": [
+   "get-license-summary-information",
+   "get-license-usage-summary"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "last commit history",
+  "expect": [
+   "get-commit-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "show bgp neigbor",
+  "expect": [
+   "get-bgp-neighbor-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "flow sesions",
+  "expect": [
+   "get-flow-session-information"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "rpc",
+  "query": "show log messages syslog",
+  "expect": [
+   "get-syslog-events",
+   "get-syslog-filenames"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "config path for an NTP server",
+  "expect": [
+   "system ntp server"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "dns name servers",
+  "expect": [
+   "system name-server"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "where do I set the hostname",
+  "expect": [
+   "system host-name"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "remote syslog host",
+  "expect": [
+   "system syslog host"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "add a local user account",
+  "expect": [
+   "system login user"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "allow ssh root login",
+  "expect": [
+   "system services ssh root-login"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "security policy between zones",
+  "expect": [
+   "security policies policy",
+   "security policies global policy"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "source NAT pool",
+  "expect": [
+   "security nat source pool"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "nat rules",
+  "expect": [
+   "security nat source rule-set",
+   "security nat destination rule-set",
+   "security nat static rule-set"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "IKE gateway",
+  "expect": [
+   "security ike gateway"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "ipsec vpn tunnel",
+  "expect": [
+   "security ipsec vpn"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "ike proposal encryption algorithm",
+  "expect": [
+   "security ike proposal"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "screen options to block syn flood",
+  "expect": [
+   "security screen ids-option"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "IDP policy",
+  "expect": [
+   "security idp idp-policy"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "security zone",
+  "expect": [
+   "security zones security-zone"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "cluster redundancy group",
+  "expect": [
+   "chassis cluster redundancy-group"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "bgp neighbor peer as",
+  "expect": [
+   "protocols bgp group peer-as",
+   "protocols bgp group neighbor"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "ospf area",
+  "expect": [
+   "protocols ospf area"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "static route",
+  "expect": [
+   "routing-options static route"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "router id",
+  "expect": [
+   "routing-options router-id"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "ip address on an interface",
+  "expect": [
+   "interfaces interface unit family inet address"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "snmp community string",
+  "expect": [
+   "snmp community"
+  ]
+ },
+ {
+  "family": "junos-es",
+  "kind": "config",
+  "query": "time zone",
+  "expect": [
+   "system time-zone"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "show vlans",
+  "expect": [
+   "get-vlan-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "which RPC lists the MAC address table",
+  "expect": [
+   "get-ethernet-switching-table-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "ethernet switching table",
+  "expect": [
+   "get-ethernet-switching-table-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "lldp neighbors",
+  "expect": [
+   "get-lldp-neighbors-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "what is plugged into each switch port",
+  "expect": [
+   "get-lldp-neighbors-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "spanning tree bridge state",
+  "expect": [
+   "get-stp-bridge-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "stp root bridge",
+  "expect": [
+   "get-stp-bridge-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "PoE power usage per port",
+  "expect": [
+   "get-poe-interface-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "power over ethernet",
+  "expect": [
+   "get-poe-interface-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "virtual chassis status",
+  "expect": [
+   "get-virtual-chassis-status-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "virtual chassis member ports",
+  "expect": [
+   "get-virtual-chassis-port-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "vc topology",
+  "expect": [
+   "get-virtual-chassis-active-topology",
+   "get-virtual-chassis-device-topology"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "LACP bundle status",
+  "expect": [
+   "get-lacp-interface-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "interface status terse",
+  "expect": [
+   "get-interface-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "show ospf neighbor",
+  "expect": [
+   "get-ospf-neighbor-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "show route summary",
+  "expect": [
+   "get-route-summary-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "show route",
+  "expect": [
+   "get-route-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "arp table",
+  "expect": [
+   "get-arp-table-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "system uptime",
+  "expect": [
+   "get-system-uptime-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "software version",
+  "expect": [
+   "get-software-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "chassis alarms",
+  "expect": [
+   "get-alarm-information",
+   "get-system-alarm-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "storage free space",
+  "expect": [
+   "get-system-storage"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "logged in users",
+  "expect": [
+   "get-system-users-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "ntp associations",
+  "expect": [
+   "get-ntp-associations-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "switch serial number and model",
+  "expect": [
+   "get-chassis-inventory"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "fan status",
+  "expect": [
+   "get-environment-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "routing engine status",
+  "expect": [
+   "get-route-engine-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "vlan statistics",
+  "expect": [
+   "get-vlan-statistics-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "show chasis hardware",
+  "expect": [
+   "get-chassis-inventory"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "spaning tree",
+  "expect": [
+   "get-stp-bridge-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "show lacp",
+  "expect": [
+   "get-lacp-interface-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "create a vlan",
+  "expect": [
+   "vlans vlan"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "vlan id",
+  "expect": [
+   "vlans vlan vlan-id"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "layer 3 interface for a vlan",
+  "expect": [
+   "vlans vlan l3-interface"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "rapid spanning tree protocol",
+  "expect": [
+   "protocols rstp"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "mstp",
+  "expect": [
+   "protocols mstp"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "lldp",
+  "expect": [
+   "protocols lldp"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "poe",
+  "expect": [
+   "poe interface",
+   "poe"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "virtual chassis member",
+  "expect": [
+   "virtual-chassis member"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "dot1x authentication",
+  "expect": [
+   "protocols dot1x"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "igmp snooping",
+  "expect": [
+   "protocols igmp-snooping"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "storm control",
+  "expect": [
+   "forwarding-options storm-control-profiles"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "link aggregation",
+  "expect": [
+   "interfaces interface aggregated-ether-options"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "trunk port vlan tagging",
+  "expect": [
+   "interfaces interface vlan-tagging"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "NTP server",
+  "expect": [
+   "system ntp server"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "dns server",
+  "expect": [
+   "system name-server"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "syslog server",
+  "expect": [
+   "system syslog host"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "create a user",
+  "expect": [
+   "system login user"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "ospf area",
+  "expect": [
+   "protocols ospf area"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "bgp group",
+  "expect": [
+   "protocols bgp group"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "static routes",
+  "expect": [
+   "routing-options static route"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "config",
+  "query": "snmp trap group",
+  "expect": [
+   "snmp trap-group"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "bgp session state",
+  "expect": [
+   "get-bgp-neighbor-information",
+   "get-bgp-summary-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "bgp summary",
+  "expect": [
+   "get-bgp-summary-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "ospf neighbors",
+  "expect": [
+   "get-ospf-neighbor-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "routing table",
+  "expect": [
+   "get-route-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "route summary",
+  "expect": [
+   "get-route-summary-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "evpn database",
+  "expect": [
+   "get-evpn-database-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "evpn mac table",
+  "expect": [
+   "get-evpn-mac-table"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "evpn instances",
+  "expect": [
+   "get-evpn-instance-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "evpn arp",
+  "expect": [
+   "get-evpn-arp-table"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "show interfaces",
+  "expect": [
+   "get-interface-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "interface counters",
+  "expect": [
+   "get-interface-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "bfd session",
+  "expect": [
+   "get-bfd-session-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "lldp neighbors",
+  "expect": [
+   "get-lldp-neighbors-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "vlans",
+  "expect": [
+   "get-vlan-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "uptime",
+  "expect": [
+   "get-system-uptime-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "which release is installed",
+  "expect": [
+   "get-software-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "alarms",
+  "expect": [
+   "get-alarm-information",
+   "get-system-alarm-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "disk space",
+  "expect": [
+   "get-system-storage"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "currently logged in users",
+  "expect": [
+   "get-system-users-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "ntp status",
+  "expect": [
+   "get-ntp-status-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "chassis hardware inventory",
+  "expect": [
+   "get-chassis-inventory"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "environmental sensors",
+  "expect": [
+   "get-environment-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "re cpu usage",
+  "expect": [
+   "get-route-engine-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "arp entries",
+  "expect": [
+   "get-arp-table-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "core dumps",
+  "expect": [
+   "get-system-core-dumps"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "memory utilization",
+  "expect": [
+   "get-system-memory-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "running processes",
+  "expect": [
+   "get-system-process-information",
+   "get-system-process-brief-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "show bgp neigbor",
+  "expect": [
+   "get-bgp-neighbor-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "ethernet switching mac table",
+  "expect": [
+   "get-ethernet-switching-table-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "system commit history",
+  "expect": [
+   "get-commit-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "software packages installed",
+  "expect": [
+   "get-system-software-list"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "rpc",
+  "query": "lacp",
+  "expect": [
+   "get-lacp-interface-information"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "ntp server",
+  "expect": [
+   "system ntp server"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "name servers",
+  "expect": [
+   "system name-server"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "hostname",
+  "expect": [
+   "system host-name"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "syslog",
+  "expect": [
+   "system syslog host"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "user accounts",
+  "expect": [
+   "system login user"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "login class permissions",
+  "expect": [
+   "system login class"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "ssh service",
+  "expect": [
+   "system services ssh"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "bgp neighbor",
+  "expect": [
+   "protocols bgp group neighbor"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "bgp peer autonomous system",
+  "expect": [
+   "protocols bgp group peer-as"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "ospf",
+  "expect": [
+   "protocols ospf area"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "isis",
+  "expect": [
+   "protocols isis"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "evpn",
+  "expect": [
+   "protocols evpn"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "mpls",
+  "expect": [
+   "protocols mpls"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "bfd",
+  "expect": [
+   "protocols bfd"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "static route",
+  "expect": [
+   "routing-options static route"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "autonomous system number",
+  "expect": [
+   "routing-options autonomous-system"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "ip address",
+  "expect": [
+   "interfaces interface unit family inet address"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "firewall filter",
+  "expect": [
+   "firewall filter"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "prefix list",
+  "expect": [
+   "policy-options prefix-list"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "routing policy",
+  "expect": [
+   "policy-options policy-statement"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "snmp community",
+  "expect": [
+   "snmp community"
+  ]
+ },
+ {
+  "family": "junos-evo",
+  "kind": "config",
+  "query": "routing instance vrf",
+  "expect": [
+   "routing-instances"
+  ]
+ }
+]

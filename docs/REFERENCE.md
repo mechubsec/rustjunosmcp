@@ -367,6 +367,17 @@ the check is skipped and `warning` says so. `create_junos_change_set` may now
 contact the device, within a bounded 15 s, to read facts on a train-cache
 miss; an unreachable device only warns. See the CHANGELOG for the detail.
 
+**Lookup-quality benchmark.** `rust-junosmcp-core/tests/catalog_benchmark.rs`
+runs the hand-written questions in `catalog/benchmark/questions.json` (family,
+kind, query, acceptable answers) through `lookup_rpc` / `lookup_config` at each
+family's newest train, and fails if recall@1 or recall@5 for any family and
+kind falls below the floors in `catalog/benchmark/baseline.json`. It runs in
+`just test` (about 20 s, 270 MB) and prints a table and the misses with
+`--nocapture`. A wrong `expect` entry fails as a fixture error. After an
+intended ranking change, or after adding questions, record new floors with
+`UPDATE_CATALOG_BENCHMARK=1 cargo test -p rust-junosmcp-core --test catalog_benchmark`
+and commit `baseline.json`; do not lower floors to hide a regression.
+
 ## Skills (`--skills-dir`)
 
 The server can serve agent skills (SEP-2640 `skills/list`, `skills/get`,
