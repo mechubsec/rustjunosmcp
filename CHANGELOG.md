@@ -8,6 +8,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Added
 
+- Lookup-quality benchmark for the embedded API catalog: 170 hand-written
+  questions across `junos-es`, `junos-ex` and `junos-evo`, with recall@1 and
+  recall@5 floors per family and kind gating CI
+  (`rust-junosmcp-core/tests/catalog_benchmark.rs`; see docs/REFERENCE.md).
 - `upgrade_junos` takes `no_validate` (default false), which appends
   `no-validate` to the install command and shows in the confirm=false plan;
   some branch SRX major-release jumps (SRX345 24.2 to 25.4) need it. The tool
