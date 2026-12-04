@@ -533,7 +533,9 @@ async fn cli_with_display_format(dev: &mut Device, command: &str) -> Result<Stri
 fn config_text_from_envelope(reply: String) -> String {
     let body = element_body(&reply, "configuration-information")
         .and_then(|inner| element_body(inner, "configuration-output"));
-    let Some(body) = body else {
+    // Escaped text has no raw `<`; one means several output elements
+    // (`| display inheritance`), which stay as XML.
+    let Some(body) = body.filter(|text| !text.contains('<')) else {
         return reply;
     };
     unescape_xml_text(body.trim_matches('\n'))
@@ -1044,6 +1046,8 @@ mod tests {
             "set a b & c\nset d e"
         );
         assert_eq!(config_text_from_envelope("plain".into()), "plain");
+        let multi = "<configuration-information><configuration-output>a</configuration-output><configuration-detail>x</configuration-detail><configuration-output>b</configuration-output></configuration-information>";
+        assert_eq!(config_text_from_envelope(multi.to_string()), multi);
     }
 
     fn build_inventory(json: &str) -> Arc<Inventory> {
