@@ -517,7 +517,7 @@ fn split_display_format(command: &str) -> Option<(&str, &'static str)> {
 /// or `| display json` by requesting that output format from the device.
 async fn cli_with_display_format(dev: &mut Device, command: &str) -> Result<String, RustEzError> {
     let Some((bare_command, format)) = split_display_format(command) else {
-        return dev.cli(command).await;
+        return Ok(config_text_from_envelope(dev.cli(command).await?));
     };
     let reply = dev.rpc()?.cli(bare_command, format).await?;
     Ok(if format == "json" {
@@ -525,6 +525,30 @@ async fn cli_with_display_format(dev: &mut Device, command: &str) -> Result<Stri
     } else {
         reply
     })
+}
+
+/// Junos wraps a text-format `show configuration` reply (e.g. `| display set`)
+/// in `<configuration-information><configuration-output>`; return the
+/// unescaped text inside, or `reply` unchanged when it is not that envelope.
+fn config_text_from_envelope(reply: String) -> String {
+    let body = element_body(&reply, "configuration-information")
+        .and_then(|inner| element_body(inner, "configuration-output"));
+    // Escaped text has no raw `<`; one means several output elements
+    // (`| display inheritance`), which stay as XML.
+    let Some(body) = body.filter(|text| !text.contains('<')) else {
+        return reply;
+    };
+    unescape_xml_text(body.trim_matches('\n'))
+}
+
+/// Inner text of `<name ...>..</name>` when `xml` is exactly that element.
+fn element_body<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
+    let rest = xml.trim().strip_prefix('<')?.strip_prefix(name)?;
+    let (attributes, rest) = rest.split_once('>')?;
+    if !attributes.is_empty() && !attributes.starts_with(' ') {
+        return None;
+    }
+    rest.strip_suffix(&format!("</{name}>"))
 }
 
 /// The JSON text inside the `<output xmlns=...>` element rustnetconf wraps a
@@ -538,7 +562,11 @@ fn json_from_output(reply: &str) -> String {
     let Some(body) = body else {
         return reply.to_owned();
     };
-    body.replace("&lt;", "<")
+    unescape_xml_text(body)
+}
+
+fn unescape_xml_text(text: &str) -> String {
+    text.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
@@ -1008,6 +1036,18 @@ mod tests {
         let reply = "<output xmlns=\"urn:ietf:params:xml:ns:netconf:base:1.0\">{\"a\": &quot;x&lt;y&amp;amp;z&quot;}</output>";
         assert_eq!(json_from_output(reply), "{\"a\": \"x<y&amp;z\"}");
         assert_eq!(json_from_output("<rpc-error/>"), "<rpc-error/>");
+    }
+
+    #[test]
+    fn configuration_envelope_is_unwrapped() {
+        let reply = "<configuration-information><configuration-output>\nset a b &amp; c\nset d e\n</configuration-output></configuration-information>";
+        assert_eq!(
+            config_text_from_envelope(reply.to_string()),
+            "set a b & c\nset d e"
+        );
+        assert_eq!(config_text_from_envelope("plain".into()), "plain");
+        let multi = "<configuration-information><configuration-output>a</configuration-output><configuration-detail>x</configuration-detail><configuration-output>b</configuration-output></configuration-information>";
+        assert_eq!(config_text_from_envelope(multi.to_string()), multi);
     }
 
     fn build_inventory(json: &str) -> Arc<Inventory> {
