@@ -16,7 +16,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 - `upgrade_junos` reports `upgrade_not_rebooted` when the install session
   ends but the device never reboots (boot time unchanged, still on the old
   version), as seen on branch SRX 24.2 to 25.4. It does not reboot the
-  device itself, since the install may still be running.
+  device itself, since the install may still be running. When the install
+  command returned normally, the error comes back five minutes after the
+  install instead of after the full `reboot_wait_secs`; after a dropped
+  session the tool still waits the full time.
 - A changed SSH host key now returns `host_key_changed` with the pinned and
   presented SHA-256 fingerprints and how to re-pin; before, redaction cut
   the message to `host key [REDACTED]`.
