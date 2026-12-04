@@ -49,7 +49,7 @@ fn start(script: Script) -> (FakeNetconf, StdioChild, tempfile::TempDir) {
     // RPCs the tests call (facts, and execute_junos_rpc's get-arp-table-information).
     let mut devices: Value =
         serde_json::from_slice(&std::fs::read(inventory.path()).unwrap()).unwrap();
-    devices["_blocklist_defaults"] = json!({ "mode": "allowlist", "allow": ["show version", "show arp"], "allowed_pipes": ["display xml", "display json"] });
+    devices["_blocklist_defaults"] = json!({ "mode": "allowlist", "allow": ["show version", "show arp"], "allowed_pipes": ["display xml", "display json", "display set"] });
     std::fs::write(inventory.path(), devices.to_string()).unwrap();
     let server = spawn_stdio_server_with_protocol(
         &[
@@ -289,4 +289,25 @@ fn execute_command_display_json_and_evo_bare_text_error() {
         "{resp}"
     );
     assert!(!text.contains("significant text"), "{resp}");
+}
+
+/// #724: a `| display set` text reply arrives in a
+/// `<configuration-information><configuration-output>` envelope; the tool
+/// returns the bare set lines.
+#[test]
+fn execute_command_display_set_unwraps_configuration_envelope() {
+    let (_fake, mut server, _dir) = start(script(vec![(
+        "show arp",
+        "<configuration-information><configuration-output>\nset system host-name fake\nset system services ssh\n</configuration-output></configuration-information>"
+            .to_string(),
+    )]));
+    let resp = call_tool(
+        &mut server,
+        "execute_junos_command",
+        json!({ "device": "fake", "command": "show arp | display set" }),
+    );
+    assert_ne!(resp.get("isError"), Some(&json!(true)), "{resp}");
+    let text = resp.to_string();
+    assert!(text.contains("set system host-name fake"), "{resp}");
+    assert!(!text.contains("configuration-output"), "{resp}");
 }

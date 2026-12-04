@@ -129,6 +129,9 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Fixed
 
+- `execute_junos_command` (and batch) with `| display set` on a `show configuration`
+  command returns the plain set lines; the `<configuration-information>`
+  / `<configuration-output>` envelope is unwrapped (#724).
 - A confirmed-commit apply that was never confirmed no longer wedges its
   device. Once the window has been closed for 300 s, `get_junos_change_set_status`
   and the next `apply_junos_change_set` on the device read the device (commit
