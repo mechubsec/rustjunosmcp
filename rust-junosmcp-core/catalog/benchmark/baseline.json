@@ -1,0 +1,32 @@
+{
+  "junos-es": {
+    "config": {
+      "recall_at_1": 0.3043,
+      "recall_at_5": 0.4782
+    },
+    "rpc": {
+      "recall_at_1": 0.2564,
+      "recall_at_5": 0.4102
+    }
+  },
+  "junos-evo": {
+    "config": {
+      "recall_at_1": 0.2727,
+      "recall_at_5": 0.6818
+    },
+    "rpc": {
+      "recall_at_1": 0.1875,
+      "recall_at_5": 0.4375
+    }
+  },
+  "junos-ex": {
+    "config": {
+      "recall_at_1": 0.3333,
+      "recall_at_5": 0.6666
+    },
+    "rpc": {
+      "recall_at_1": 0.2727,
+      "recall_at_5": 0.5454
+    }
+  }
+}
