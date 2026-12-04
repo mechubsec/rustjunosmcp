@@ -459,7 +459,10 @@ pub(crate) mod tests {
         assert_eq!(all.len(), 2);
         assert_eq!((all[0].sequence, all[0].pending_confirm), (0, true));
         assert_eq!(all[0].comment.as_deref(), Some("rollback pending"));
-        assert_eq!(all[1].comment.as_deref(), Some("rotate root password [REDACTED]"));
+        assert_eq!(
+            all[1].comment.as_deref(),
+            Some("rotate root password [REDACTED]")
+        );
         assert!(!all[1].pending_confirm);
         assert_eq!(parse_entries(PENDING_LOG, 1).len(), 1);
         assert!(parse_entries("garbage", 5).is_empty());

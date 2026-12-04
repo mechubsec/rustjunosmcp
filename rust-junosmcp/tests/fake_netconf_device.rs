@@ -327,7 +327,10 @@ fn commit_history_returns_typed_entries() {
     );
     assert_ne!(resp.get("isError"), Some(&json!(true)), "{resp}");
     let text = resp.to_string();
-    assert!(text.contains("alice") && text.contains("tighten ssh & audit"), "{resp}");
+    assert!(
+        text.contains("alice") && text.contains("tighten ssh & audit"),
+        "{resp}"
+    );
     assert!(!text.contains("netconf via"), "{resp}");
     assert!(!text.contains("2026-11-30"), "{resp}");
 

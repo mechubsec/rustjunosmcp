@@ -29,7 +29,9 @@ pub async fn handle(args: CommitHistoryArgs, dm: Arc<DeviceManager>) -> Result<V
         .map_err(|_| JmcpError::Timeout(timeout))??;
     // run_cli keeps the `<output>` envelope, so comment text arrives XML-escaped.
     let entries = parse_entries(&unescape_xml_text(&log), args.limit as usize);
-    Ok(json!({ "device": args.device, "commits": entries.iter().map(entry_json).collect::<Vec<_>>() }))
+    Ok(
+        json!({ "device": args.device, "commits": entries.iter().map(entry_json).collect::<Vec<_>>() }),
+    )
 }
 
 fn entry_json(entry: &CommitLogEntry) -> Value {
