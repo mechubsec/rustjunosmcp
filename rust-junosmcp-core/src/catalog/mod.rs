@@ -581,7 +581,11 @@ mod tests {
         let notes_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/catalog/notes");
         let notes = ["rpc", "config"]
             .iter()
-            .map(|kind| std::fs::read_dir(format!("{notes_dir}/{kind}")).unwrap().count())
+            .map(|kind| {
+                std::fs::read_dir(format!("{notes_dir}/{kind}"))
+                    .unwrap()
+                    .count()
+            })
             .sum::<usize>();
         assert_eq!(manifest.notes, notes);
     }
