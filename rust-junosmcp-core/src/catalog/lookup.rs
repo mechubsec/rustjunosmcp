@@ -19,7 +19,9 @@ pub struct RpcHit {
     pub in_train: bool,
     /// The CLI equivalent (`show arp`).
     pub cli: Text,
-    /// What the RPC does.
+    /// What the RPC does, in Juniper's YANG words: third-party data, not
+    /// guidance from this server (that is `note`).
+    #[serde(rename = "upstream_description")]
     pub description: Option<Text>,
     /// The arguments it accepts.
     pub input: Vec<RpcInput>,
@@ -574,6 +576,21 @@ mod tests {
         );
         let hits = catalog.lookup_rpc(&resolution(25, 4), "new feature", 10);
         assert_eq!(names(&hits), ["get-new-feature-information"]);
+    }
+
+    #[test]
+    fn yang_text_is_serialized_as_upstream_description() {
+        let catalog = fixture_catalog();
+        let rpc = catalog
+            .rpc(&resolution(25, 4), "get-software-information")
+            .unwrap();
+        let json = serde_json::to_value(&rpc).unwrap();
+        assert!(json.get("upstream_description").is_some(), "{json}");
+        assert!(json.get("description").is_none(), "{json}");
+        let config = catalog.lookup_config(&resolution(25, 4), "system host-name", 1);
+        let json = serde_json::to_value(&config[0]).unwrap();
+        assert!(json.get("upstream_description").is_some(), "{json}");
+        assert!(json.get("description").is_none(), "{json}");
     }
 
     #[test]

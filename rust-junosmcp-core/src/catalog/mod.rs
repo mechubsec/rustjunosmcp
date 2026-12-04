@@ -195,7 +195,8 @@ pub struct RpcInput {
     /// The YANG type (`string`, `empty`, an enumeration, …).
     #[serde(rename = "type")]
     pub type_name: Option<Text>,
-    /// What the argument does.
+    /// What the argument does, in Juniper's YANG words (third-party data).
+    #[serde(rename = "upstream_description", alias = "description")]
     pub description: Option<Text>,
 }
 
@@ -220,7 +221,9 @@ pub struct ConfigEntry {
     /// The YANG type of a leaf.
     #[serde(rename = "type")]
     pub type_name: Option<Text>,
-    /// What the node configures.
+    /// What the node configures, in Juniper's YANG words (third-party data,
+    /// not guidance from this server; that is `note`).
+    #[serde(rename = "upstream_description", alias = "description")]
     pub description: Option<Text>,
     /// The allowed value range of a leaf.
     pub range: Option<Text>,
