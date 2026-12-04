@@ -1,7 +1,7 @@
 //! `get_junos_commit_history` — read-only list of a device's recent commits.
 
 use crate::commit_attribution::{CommitLogEntry, parse_entries};
-use crate::device_manager::DeviceManager;
+use crate::device_manager::{DeviceManager, unescape_xml_text};
 use crate::error::JmcpError;
 use crate::tools::CommitHistoryArgs;
 use serde_json::{Value, json};
@@ -27,7 +27,8 @@ pub async fn handle(args: CommitHistoryArgs, dm: Arc<DeviceManager>) -> Result<V
     let log = tokio::time::timeout(timeout, dm.run_cli(&args.device, "show system commit"))
         .await
         .map_err(|_| JmcpError::Timeout(timeout))??;
-    let entries = parse_entries(&log, args.limit as usize);
+    // run_cli keeps the `<output>` envelope, so comment text arrives XML-escaped.
+    let entries = parse_entries(&unescape_xml_text(&log), args.limit as usize);
     Ok(json!({ "device": args.device, "commits": entries.iter().map(entry_json).collect::<Vec<_>>() }))
 }
 

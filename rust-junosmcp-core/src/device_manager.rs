@@ -565,7 +565,7 @@ fn json_from_output(reply: &str) -> String {
     unescape_xml_text(body)
 }
 
-fn unescape_xml_text(text: &str) -> String {
+pub(crate) fn unescape_xml_text(text: &str) -> String {
     text.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
