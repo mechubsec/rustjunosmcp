@@ -123,6 +123,15 @@ All notable user-facing changes are recorded here. Format loosely follows
   warned resolutions, unknown config paths on a cSRX write are warned, not
   rejected.
 
+### Fixed
+
+- `execute_junos_command` (and batch) with `| display set` on a `show configuration`
+  command returns the plain set lines; the `<configuration-information>`
+  / `<configuration-output>` envelope is unwrapped (#724).
+- `apply_junos_change_set` no longer warns "owned by unknown" for devices no
+  management plane manages; `config_authority_warning` appears only when a
+  plane is declared or detected (#674).
+
 ### Security
 
 - curve25519-dalek 5.0.0 -> 5.1.0 (RUSTSEC-2026-0620: wrong results from the
@@ -133,9 +142,6 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Fixed
 
-- `execute_junos_command` (and batch) with `| display set` on a `show configuration`
-  command returns the plain set lines; the `<configuration-information>`
-  / `<configuration-output>` envelope is unwrapped (#724).
 - A confirmed-commit apply that was never confirmed no longer wedges its
   device. Once the window has been closed for 300 s, `get_junos_change_set_status`
   and the next `apply_junos_change_set` on the device read the device (commit

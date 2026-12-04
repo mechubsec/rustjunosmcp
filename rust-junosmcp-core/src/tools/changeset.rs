@@ -1438,17 +1438,11 @@ pub async fn apply_change_set_with_cancel(
     };
 
     // Build a config-authority warning when the device is not locally owned.
-    use mecmcp_inventory::LocalAuthority;
     // A warning recorded by `stage()` (flagged plane-owned write) is more specific.
     let authority_warning = if let Some(plane_warning) = transaction.plane_warning() {
         Some(plane_warning)
-    } else if !device_entry.config_authority.is_local() {
-        Some(format!(
-            "WARNING: this device is owned by {}. Changes may be overwritten at the next push from the owning management plane.",
-            config_authority.as_deref().unwrap_or("unknown")
-        ))
     } else {
-        None
+        declared_plane_warning(&device_entry.config_authority, config_authority.as_deref())
     };
 
     // Branch on the commit outcome and report honestly.
@@ -1979,9 +1973,34 @@ pub async fn get_candidate_fingerprint(
     }))
 }
 
+/// Warning for a device whose declared authority is a management plane;
+/// `None` for `Local` and undeclared (`Unknown`) devices, which nothing
+/// overwrites.
+fn declared_plane_warning(
+    authority: &crate::config_authority::JunosAuthority,
+    name: Option<&str>,
+) -> Option<String> {
+    if !authority.is_plane_owned() {
+        return None;
+    }
+    Some(format!(
+        "WARNING: this device is owned by {}. Changes may be overwritten at the next push from the owning management plane.",
+        name.unwrap_or_else(|| authority.as_str())
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_managing_plane_gets_the_authority_warning() {
+        use crate::config_authority::JunosAuthority;
+        assert_eq!(declared_plane_warning(&JunosAuthority::Unknown, None), None);
+        assert_eq!(declared_plane_warning(&JunosAuthority::Local, None), None);
+        let warning = declared_plane_warning(&JunosAuthority::Mist, Some("mist")).unwrap();
+        assert!(warning.contains("owned by mist"), "{warning}");
+    }
     use crate::inventory::Inventory;
     use crate::junos_transaction::ConfigPayloadSpec;
     use mecmcp_audit::{ActorType, Attribution, Principal};
