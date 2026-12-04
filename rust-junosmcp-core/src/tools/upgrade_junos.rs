@@ -1062,11 +1062,13 @@ async fn run_destructive(
     // undo it. We do race the *pre-RPC* `dm.open()` and the *post-RPC*
     // reboot-wait/post-verify steps below. A cancel during the install RPC
     // surfaces only after the RPC returns (or its session drops).
-    let install_stdout = match select_cancel(ct, dm.open(&args.device)).await {
+    // True when the install CLI returned normally, so the install has
+    // finished; false when the session dropped mid-install.
+    let install_completed = match select_cancel(ct, dm.open(&args.device)).await {
         Ok(mut dev) => {
             let cmd = install_command(args);
             match dev.cli(&cmd).await {
-                Ok(out) => {
+                Ok(_) => {
                     if ct.is_cancelled() {
                         tracing::warn!(
                             router = %args.device,
@@ -1077,11 +1079,11 @@ async fn run_destructive(
                         );
                         return Err(JmcpError::Cancelled);
                     }
-                    out
+                    true
                 }
                 Err(e) => {
                     if install_error_indicates_session_drop(&e.to_string()) {
-                        String::new()
+                        false
                     } else {
                         return Err(JmcpError::DeviceProbeFailed {
                             phase: "install_rpc".into(),
@@ -1101,8 +1103,6 @@ async fn run_destructive(
         "upgrade_junos.phase_diag"
     );
 
-    let _ = install_stdout;
-
     // Phases 4+5: wait for the device to reboot into `target_version`.
     // A single budgeted loop opens a session and polls
     // `show version` until the parsed version equals `target_version`,
@@ -1115,6 +1115,10 @@ async fn run_destructive(
     let post_version_output = {
         let dm = dm.clone();
         let router = args.device.clone();
+        let target = args.target_version.clone();
+        // Only a cleanly finished install may stop the wait early: after a
+        // dropped session the install can still be running on the device.
+        let early_check = booted_before.clone().filter(|_| install_completed);
         wait_for_version(
             &args.device,
             &args.target_version,
@@ -1126,7 +1130,25 @@ async fn run_destructive(
             move || {
                 let dm = dm.clone();
                 let router = router.clone();
-                async move { dm.run_cli(&router, "show version | match Junos:").await }
+                let target = target.clone();
+                let early_check = early_check.clone();
+                async move {
+                    let output = dm.run_cli(&router, "show version | match Junos:").await?;
+                    let (Some(before), true) =
+                        (early_check, phase3_done.elapsed() >= NOT_REBOOTED_GRACE)
+                    else {
+                        return Ok(output);
+                    };
+                    let Some(observed) = parse_junos_version(&output).filter(|v| *v != target)
+                    else {
+                        return Ok(output);
+                    };
+                    let booted_now = boot_time(&dm, &router).await;
+                    match early_not_rebooted(&router, &target, observed, &before, booted_now) {
+                        Some(err) => Err(err),
+                        None => Ok(output),
+                    }
+                }
             },
         )
         .await
@@ -1187,6 +1209,32 @@ async fn run_destructive(
         response["warning"] = serde_json::Value::String(warning);
     }
     Ok(response)
+}
+
+/// How long after a cleanly finished install the device may keep running
+/// the old version on the same boot before the wait stops early with
+/// `UpgradeNotRebooted`. Junos starts the reboot seconds after the install
+/// returns, so five minutes is generous.
+const NOT_REBOOTED_GRACE: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// `UpgradeNotRebooted` when the device still reports `observed` (not the
+/// target) and its boot time is unchanged; `None` to keep waiting.
+fn early_not_rebooted(
+    router: &str,
+    target: &str,
+    observed: String,
+    booted_before: &str,
+    booted_now: Option<String>,
+) -> Option<JmcpError> {
+    let mismatch = JmcpError::UpgradePostVerifyMismatch {
+        router: router.to_string(),
+        expected: target.to_string(),
+        observed,
+    };
+    match classify_not_rebooted(mismatch, Some(booted_before), booted_now.as_deref()) {
+        err @ JmcpError::UpgradeNotRebooted { .. } => Some(err),
+        _ => None,
+    }
 }
 
 /// The device's `System booted` timestamp, or `None` if it can't be read.
@@ -1276,6 +1324,26 @@ mod not_rebooted_tests {
             classify_not_rebooted(mismatch(), None, None),
             JmcpError::UpgradePostVerifyMismatch { .. }
         ));
+    }
+
+    #[test]
+    fn early_check_stops_only_on_unchanged_boot() {
+        let before = "2026-11-24 10:00:01 UTC";
+        let stop = |now: Option<&str>| {
+            early_not_rebooted(
+                "srx-test1",
+                "25.4R1.12",
+                "24.2R2-S5.3".into(),
+                before,
+                now.map(str::to_string),
+            )
+        };
+        assert!(matches!(
+            stop(Some(before)),
+            Some(JmcpError::UpgradeNotRebooted { .. })
+        ));
+        assert!(stop(Some("2026-12-03 09:00:00 UTC")).is_none());
+        assert!(stop(None).is_none());
     }
 }
 
@@ -1934,6 +2002,24 @@ mod wait_for_version_tests {
         .unwrap();
         assert!(out.contains(TARGET));
         assert_eq!(calls.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn not_rebooted_from_probe_ends_wait_at_once() {
+        let calls = AtomicU32::new(0);
+        let res = run_with(Duration::from_secs(60), || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            async {
+                Err(JmcpError::UpgradeNotRebooted {
+                    router: "vSRX-test11".into(),
+                    version: "24.4R1.9".into(),
+                    booted: "2026-11-24 10:00:01 UTC".into(),
+                })
+            }
+        })
+        .await;
+        assert!(matches!(res, Err(JmcpError::UpgradeNotRebooted { .. })));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
