@@ -89,12 +89,13 @@ fn ranked(catalog: &Catalog, question: &Question) -> Vec<String> {
     }
 }
 
-/// True when `answer` exists in the catalog for the question's family. A
-/// config path is looked up by its exact path, which `lookup_config` ranks first.
+/// True when `answer` exists in the newest train of the question's family, the
+/// only train the benchmark searches. A config path is looked up by its exact
+/// path, which `lookup_config` ranks first.
 fn answer_exists(catalog: &Catalog, question: &Question, answer: &str) -> bool {
     let res = newest(catalog, question);
     match question.kind {
-        Kind::Rpc => catalog.rpc(&res, answer).is_some(),
+        Kind::Rpc => catalog.rpc(&res, answer).is_some_and(|hit| hit.in_train),
         Kind::Config => catalog
             .lookup_config(&res, answer, 1)
             .first()

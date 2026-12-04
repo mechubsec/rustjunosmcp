@@ -607,14 +607,6 @@
  {
   "family": "junos-ex",
   "kind": "rpc",
-  "query": "port security 802.1x status",
-  "expect": [
-   "get-dot1x-interface-information"
-  ]
- },
- {
-  "family": "junos-ex",
-  "kind": "rpc",
   "query": "LACP bundle status",
   "expect": [
    "get-lacp-interface-information"
@@ -634,14 +626,6 @@
   "query": "show ospf neighbor",
   "expect": [
    "get-ospf-neighbor-information"
-  ]
- },
- {
-  "family": "junos-ex",
-  "kind": "rpc",
-  "query": "bgp neighbors",
-  "expect": [
-   "get-bgp-neighbor-information"
   ]
  },
  {
