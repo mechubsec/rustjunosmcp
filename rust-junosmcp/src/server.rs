@@ -21,12 +21,12 @@ use rust_junosmcp_core::{
     DeviceManager, Policy,
     progress::ProgressHeartbeat,
     tools::{
-        AddDeviceArgs, CommitCheckArgs, ConfigDiffArgs, ConfirmCommitArgs, DiscardCandidateArgs,
+        AddDeviceArgs, CommitCheckArgs, CommitHistoryArgs, ConfigDiffArgs, ConfirmCommitArgs, DiscardCandidateArgs,
         ExecuteBatchArgs, ExecuteCommandArgs, ExecutePfeArgs, ExecuteRpcArgs, FetchFileArgs,
         GatherFactsArgs, GetConfigArgs, ListStagedFilesArgs, LoadCommitArgs, LookupApiArgs,
         ReloadDevicesArgs, RollbackConfigArgs, TemplateArgs, TransferFileArgs, UpgradeJunosArgs,
         add_device, batch, changeset, commit_check, config_diff, confirm_commit, discard_candidate,
-        execute_command, execute_rpc, facts, fetch_file, get_config, list_staged_files,
+        commit_history, execute_command, execute_rpc, facts, fetch_file, get_config, list_staged_files,
         load_commit, lookup_api, pfe, reload_devices, rollback_config, router_list, template,
         transfer_file, upgrade_junos,
     },
@@ -234,6 +234,7 @@ const RETRY_SAFE_TOOLS: &[&str] = &[
     "gather_device_facts",
     "get_chassis_cluster_status",
     "get_junos_candidate_fingerprint",
+    "get_junos_commit_history",
     "get_junos_config",
     "get_srx_feed_status",
     "get_srx_security_services_status",
@@ -992,6 +993,7 @@ const SERVER_TOOLS: &[&str] = &[
     "execute_junos_rpc",
     "list_junos_skills",
     "read_junos_skill",
+    "get_junos_commit_history",
 ];
 
 #[cfg(test)]
@@ -1003,12 +1005,13 @@ mod server_tools_const_tests {
     /// Tripwire: changing tool count without updating `SERVER_TOOLS` breaks
     /// the build. Bump this number deliberately when adding/removing tools.
     #[test]
-    fn server_tools_len_is_32() {
+    fn server_tools_len_is_33() {
         // 23 before the candidate-fingerprint tool (#231); 25 with the
         // confirming-commit tool (#239); 26 with list_junos_change_sets (#255);
         // 27 with cancel_junos_change_set; 28 with confirm_commit (MEC-45);
-        // 29 with lookup_junos_api; 30 with execute_junos_rpc; 32 with the skill tools.
-        assert_eq!(SERVER_TOOLS.len(), 32);
+        // 29 with lookup_junos_api; 30 with execute_junos_rpc; 32 with the skill tools;
+        // 33 with get_junos_commit_history (#672).
+        assert_eq!(SERVER_TOOLS.len(), 33);
     }
 
     #[test]
@@ -1099,6 +1102,43 @@ impl JmcpHandler {
         match &result {
             Ok(v) => {
                 record_list_count(&mut audit, v);
+                audit.succeed();
+            }
+            Err(e) => fail_redacted(&mut audit, e.audit_kind(), e),
+        }
+        Self::to_call_result(result)
+    }
+
+    #[tool(
+        name = "get_junos_commit_history",
+        description = "List a device's recent commits, newest first (read-only). Each entry has sequence (the rollback number; 0 is the running configuration), timestamp, user, client, comment and pending_confirm. Junos prints no commit id in this log, so cite sequence plus timestamp as the revision. limit 1-50, default 10."
+    )]
+    async fn get_junos_commit_history(
+        &self,
+        Parameters(args): Parameters<CommitHistoryArgs>,
+        extensions: Extensions,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let ctx = caller_ctx(&extensions);
+        let mut audit = audit_scope(
+            ctx,
+            "get_junos_commit_history",
+            "read",
+            vec![args.device.clone()],
+        );
+
+        if let Err(e) = self.check_tool_scope(ctx, "get_junos_commit_history") {
+            audit.deny("tool_scope");
+            return Self::scope_to_call_result(e);
+        }
+        if let Err(e) = self.check_router_scope(ctx, "get_junos_commit_history", &args.device) {
+            audit.deny("router_scope");
+            return Self::scope_to_call_result(e);
+        }
+
+        let result = commit_history::handle(args, self.dm.clone()).await;
+        match &result {
+            Ok(v) => {
+                audit.meta("output_bytes", v.to_string().len() as u64);
                 audit.succeed();
             }
             Err(e) => fail_redacted(&mut audit, e.audit_kind(), e),
@@ -3225,8 +3265,9 @@ mod scope_tests {
         // srx_resolve_address, srx_resolve_application, srx_list_nat_rules)
         // make 41, and `srx_flow_sessions` + `srx_policy_match` make 43 (MEC-55).
         // `confirm_commit` makes 44 (MEC-45), `get_srx_feed_status` makes 45 (#528),
-        // `lookup_junos_api` makes 46, `execute_junos_rpc` 47, the skill tools 49.
-        assert_eq!(names.len(), 49);
+        // `lookup_junos_api` makes 46, `execute_junos_rpc` 47, the skill tools 49,
+        // `get_junos_commit_history` 50 (#672).
+        assert_eq!(names.len(), 50);
     }
 
     #[test]
@@ -3236,8 +3277,8 @@ mod scope_tests {
         // `confirm_junos_change_set` makes 25 (#239),
         // `list_junos_change_sets` makes 26 (#255), and
         // `cancel_junos_change_set` makes 27 (#293), `confirm_commit` makes
-        // 28 (MEC-45), `lookup_junos_api` makes 29, `execute_junos_rpc` 30, the skill tools 32.
-        assert_eq!(JmcpHandler::junos_tool_router().list_all().len(), 32);
+        // 28 (MEC-45), `lookup_junos_api` makes 29, `execute_junos_rpc` 30, the skill tools 32, `get_junos_commit_history` 33.
+        assert_eq!(JmcpHandler::junos_tool_router().list_all().len(), 33);
     }
 
     #[test]

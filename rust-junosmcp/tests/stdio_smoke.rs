@@ -44,6 +44,7 @@ const JUNOS_TOOLS: &[&str] = &[
     "confirm_junos_change_set",
     "cancel_junos_change_set",
     "get_junos_change_set_status",
+    "get_junos_commit_history",
     "list_junos_change_sets",
     "get_junos_candidate_fingerprint",
     "lookup_junos_api",
@@ -200,9 +201,9 @@ fn lists_expected_tools() {
     // `srx_flow_sessions` + `srx_policy_match` add two more (MEC-55), and
     // `confirm_commit` adds one more (MEC-45), and `get_srx_feed_status` one (#528), and `lookup_junos_api` one.
     #[cfg(feature = "srx")]
-    assert_eq!(names.len(), 49);
+    assert_eq!(names.len(), 50);
     #[cfg(not(feature = "srx"))]
-    assert_eq!(names.len(), 33);
+    assert_eq!(names.len(), 34);
 }
 
 #[cfg(feature = "srx")]

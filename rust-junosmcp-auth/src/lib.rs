@@ -40,6 +40,7 @@ pub const JUNOS_TOOLS: &[&str] = &[
     "get_device_list",
     "get_junos_candidate_fingerprint",
     "get_junos_change_set_status",
+    "get_junos_commit_history",
     "get_junos_config",
     "get_router_list",
     "junos_config_diff",
@@ -116,6 +117,7 @@ pub const KNOWN_TOOLS: &[&str] = &[
     "get_device_list.include_blocklist",
     "get_junos_candidate_fingerprint",
     "get_junos_change_set_status",
+    "get_junos_commit_history",
     "get_junos_config",
     "get_router_list",
     "get_srx_feed_status",
@@ -206,7 +208,7 @@ mod tests {
             JUNOS_TOOLS.len() + SRX_TOOLS.len() + FACADE_TOOLS.len() + PSEUDO_TOOLS.len(),
             "tool registries must not contain duplicate tool names"
         );
-        assert_eq!(KNOWN_TOOLS.len(), 50);
+        assert_eq!(KNOWN_TOOLS.len(), 51);
     }
 
     #[test]

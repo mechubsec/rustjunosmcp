@@ -1290,6 +1290,65 @@
       "additionalProperties": false
     }
   },
+  "get_junos_commit_history": {
+    "name": "get_junos_commit_history",
+    "description": "List a device's recent commits, newest first (read-only). Each entry has sequence (the rollback number; 0 is the running configuration), timestamp, user, client, comment and pending_confirm. Junos prints no commit id in this log, so cite sequence plus timestamp as the revision. limit 1-50, default 10.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "device"
+              ]
+            },
+            {
+              "required": [
+                "router_name"
+              ]
+            },
+            {
+              "required": [
+                "router"
+              ]
+            }
+          ]
+        }
+      ],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "device": {
+          "description": "The name of the device.",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Number of commits to return, newest first (1-50, default 10).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 10
+        },
+        "timeout": {
+          "description": "Connection timeout in seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 360
+        },
+        "router_name": {
+          "description": "The name of the device.\n\nAlias for `device`; accepted for backward compatibility.",
+          "type": "string"
+        },
+        "router": {
+          "description": "The name of the device.\n\nAlias for `device`; accepted for backward compatibility.",
+          "type": "string"
+        }
+      }
+    }
+  },
   "get_junos_config": {
     "name": "get_junos_config",
     "description": "Get the configuration of the device. Returns the full running config by default. Pass config_path (also accepted as 'filter'; e.g. 'system services', 'security policies', 'interfaces ge-0/0/0') to retrieve only a subtree, reducing token usage and limiting exposure to secrets the caller did not ask for. Pass inherit=true to expand apply-groups (adds '| display inheritance', all formats); default false. Supports optional max_lines/max_bytes/tail output caps. Invalid paths, and arguments this tool does not recognise, return an error rather than silently falling back to the full config. Output is redacted: config values matching known secret patterns (Junos type-9 reversibly-encrypted secrets, PSKs, SNMP communities, RADIUS/TACACS secrets, and similar) are replaced before being returned; structure, hostnames, and non-secret values are preserved.",
