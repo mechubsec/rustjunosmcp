@@ -390,17 +390,34 @@ impl Catalog {
         }
 
         let index = data.index.get_or_init(|| {
-            rank::Index::build(data.entries.iter().map(|(path, variants)| {
-                rank::Doc {
-                    name: path,
-                    cli: "",
-                    text: variants
-                        .first()
-                        .and_then(|entry| entry.description.as_deref())
-                        .unwrap_or_default(),
-                    prior: 1.0 / (1.0 + DEPTH_PENALTY * depth(path) as f64),
-                }
-            }))
+            // Every train's wording is searchable; identical texts are kept once.
+            let texts: Vec<String> = data
+                .entries
+                .values()
+                .map(|variants| {
+                    let mut seen: Vec<&str> = Vec::new();
+                    for text in variants
+                        .iter()
+                        .filter_map(|entry| entry.description.as_deref())
+                    {
+                        if !seen.contains(&text) {
+                            seen.push(text);
+                        }
+                    }
+                    seen.join(" ")
+                })
+                .collect();
+            rank::Index::build(
+                data.entries
+                    .keys()
+                    .zip(&texts)
+                    .map(|(path, text)| rank::Doc {
+                        name: path,
+                        cli: "",
+                        text,
+                        prior: 1.0 / (1.0 + DEPTH_PENALTY * depth(path) as f64),
+                    }),
+            )
         });
         let entries: Vec<(&String, &Vec<ConfigEntry>)> = data.entries.iter().collect();
         let mut ranked: Vec<(f64, &String, &ConfigEntry)> = index

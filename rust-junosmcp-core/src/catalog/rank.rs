@@ -27,6 +27,8 @@ const CLI_WEIGHT: f64 = 2.0;
 const TEXT_WEIGHT: f64 = 1.0;
 /// Share of the score a name keeps when none of its words matched the query.
 const PRECISION_FLOOR: f64 = 0.4;
+/// Distinct query words ranked; more is never a better question and each costs a pass over the postings.
+const MAX_QUERY_WORDS: usize = 16;
 const K1: f64 = 1.2;
 const B: f64 = 0.75;
 /// Weight of a synonym match against an exact word match.
@@ -273,7 +275,9 @@ impl Index {
         if words.is_empty() {
             words = all_words;
         }
-        words.dedup();
+        let mut seen = HashSet::new();
+        words.retain(|word| seen.insert(word.clone()));
+        words.truncate(MAX_QUERY_WORDS);
         let groups: Vec<Vec<(String, f64)>> = words
             .iter()
             .map(|word| expand(word, &self.terms))
@@ -396,6 +400,12 @@ mod tests {
         let index = index();
         assert_eq!(best(&index, "bgp neighbor"), Some(0));
         assert_eq!(best(&index, "clear bgp neighbor"), Some(1));
+    }
+
+    #[test]
+    fn repeated_words_are_deduplicated_and_bounded() {
+        let query = "bgp neighbor ".repeat(10_000);
+        assert_eq!(best(&index(), &query), Some(0));
     }
 
     #[test]
