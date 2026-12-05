@@ -158,6 +158,7 @@ def test_one_file_per_family(catalog):
     assert catalog["files"] == [
         "config-junos-es.json.gz",
         "config-junos-evo.json.gz",
+        "manifest.json",
         "rpc-junos-es.json.gz",
         "rpc-junos-evo.json.gz",
     ]
@@ -170,7 +171,7 @@ def test_one_file_per_family(catalog):
 def test_files_are_gzip_json(tmp_path):
     out_dir = tmp_path / "out"
     _generate(FIXTURES, out_dir)
-    for path in out_dir.iterdir():
+    for path in out_dir.glob("*.gz"):
         assert path.read_bytes()[:2] == b"\x1f\x8b", path.name
         assert json.loads(gzip.decompress(path.read_bytes()))["gaps"] == []
 
@@ -206,3 +207,12 @@ def test_commit_must_be_sha(tmp_path):
     with pytest.raises(SystemExit) as exit_info:
         _generate(FIXTURES, tmp_path / "out", commit="unknown")
     assert exit_info.value.code != 0
+
+
+def test_manifest_records_source_trains_and_notes(tmp_path):
+    out_dir = tmp_path / "out"
+    _generate(_fixture_copy(tmp_path), out_dir)
+    manifest = json.loads((out_dir / "manifest.json").read_text())
+    assert manifest["source"]["commit"] == FAKE_SHA
+    assert manifest["families"]["junos-es"] == ["23.1", "23.4", "25.4"]
+    assert manifest["notes"] == len(list((FIXTURES / "notes").glob("*/*.md")))
