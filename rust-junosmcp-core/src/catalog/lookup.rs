@@ -273,6 +273,10 @@ impl Catalog {
             .collect()
     }
 
+    /// Longest query, in characters, a suggestion considers; edit distance is
+    /// quadratic, and a longer query is no more likely to be a near-typo.
+    const MAX_SUGGEST_QUERY: usize = 100;
+
     /// Up to 3 RPC names nearest `query` on the resolved train, by edit
     /// distance to the name or CLI, for a lookup that found nothing.
     pub fn suggest_rpc(&self, res: &Resolution, query: &str) -> Vec<String> {
@@ -308,6 +312,7 @@ impl Catalog {
 
     /// Up to 3 configuration paths nearest `query`, for a lookup that found nothing.
     pub fn suggest_config(&self, res: &Resolution, query: &str) -> Vec<String> {
+        let query: String = query.chars().take(Self::MAX_SUGGEST_QUERY).collect();
         let tokens: Vec<String> = query
             .to_lowercase()
             .split(|ch: char| ch == '/' || ch.is_whitespace())

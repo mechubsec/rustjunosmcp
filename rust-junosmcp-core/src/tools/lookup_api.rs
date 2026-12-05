@@ -548,6 +548,14 @@ mod tests {
         .await
         .unwrap();
         assert!(hit.get("suggestions").is_none(), "{hit}");
+
+        // A huge no-match query is cut before any edit distance is computed.
+        let mut huge = args(None, Some("junos-es"), Some("25.4"));
+        huge.query = "z".repeat(200_000);
+        let out = run(&fixture_catalog(), huge, manager(), &cache)
+            .await
+            .unwrap();
+        assert!(out["suggestions"].is_array(), "{out}");
     }
 
     #[tokio::test]
