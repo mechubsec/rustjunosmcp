@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- Bump mecmcp to 0.38.2 (crates, CI and release workflow pins). Skill-read audit records no longer echo the caller-supplied section, name or path (mecmcp#675).
+
 ## [3.0.0] - 2026-12-05
 
 Major release: catalog hits rename the YANG `description` field to `upstream_description` (#719), a breaking change for clients that read it. New workspace crate `junos-catalog` is released at the same version.
