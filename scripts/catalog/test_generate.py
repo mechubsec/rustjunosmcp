@@ -216,3 +216,15 @@ def test_manifest_records_source_trains_and_notes(tmp_path):
     assert manifest["source"]["commit"] == FAKE_SHA
     assert manifest["families"]["junos-es"] == ["23.1", "23.4", "25.4"]
     assert manifest["notes"] == len(list((FIXTURES / "notes").glob("*/*.md")))
+
+
+def test_doc_url_is_lifted_from_the_note_and_a_missing_link_warns(tmp_path, capsys):
+    entries = {"get-a": [{"trains": ["23.1"]}], "get-b": [{"trains": ["23.1"], "note": "stale"}]}
+    notes = tmp_path / "notes"
+    (notes / "rpc").mkdir(parents=True)
+    (notes / "rpc" / "get-a.md").write_text("## Reference\n\nhttps://www.juniper.net/documentation/us/en/x/show-a.html\n")
+    (notes / "rpc" / "get-b.md").write_text("no link here")
+    generate.attach_notes(entries, notes, "rpc")
+    assert entries["get-a"][0]["doc_url"] == "https://www.juniper.net/documentation/us/en/x/show-a.html"
+    assert "doc_url" not in entries["get-b"][0]
+    assert "get-b.md has no Juniper documentation link" in capsys.readouterr().err

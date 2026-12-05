@@ -19,6 +19,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 - `lookup_junos_api` with no match returns `suggestions`: up to 3 nearest RPC names
   or configuration paths of the family and train searched, instead of only an
   empty `hits` list (#717).
+- Catalog hits carry `doc_url`, Juniper's documentation page for the RPC or
+  configuration path, lifted from the note's reference link (the generator takes the
+  first `juniper.net/documentation` link and warns on a note without one). 21 notes
+  gained a verified link; 9 RPC notes still have none (#716).
 - Lookup-quality benchmark for the embedded API catalog: 170 hand-written
   questions across `junos-es`, `junos-ex` and `junos-evo`, with recall@1 and
   recall@5 floors per family and kind gating CI

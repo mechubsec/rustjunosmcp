@@ -36,6 +36,9 @@ pub struct RpcHit {
     /// Generator guidance, when any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<Text>,
+    /// Juniper's documentation page for this RPC, to cite.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc_url: Option<Text>,
     /// On a cSRX: how a probed cSRX handled this RPC and its CLI.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub csrx: Option<CsrxSupport>,
@@ -135,6 +138,7 @@ fn rpc_hit(
         output,
         output_truncated,
         note: variant.note.clone(),
+        doc_url: variant.doc_url.clone(),
         csrx: (res.inexact == Some(Inexact::Csrx))
             .then(|| super::platform::csrx_support(res.requested, name))
             .flatten(),
