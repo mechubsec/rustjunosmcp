@@ -7,6 +7,8 @@ Handles the three Juniper/yang layouts:
   23.1-23.2  <train>/<rel>/{common,junos-es,junos-ex}/{rpc,conf}-with-extensions/*.yang
   23.4+      <train>/<rel>/native/conf-and-rpcs/{common,junos-es,...}/{rpc,conf}-with-extensions/models/
   EVO        <train>/<rel>-EVO/native/conf-and-rpcs/{common,rpc-with-extensions,...}/models/  (family junos-evo)
+From 24.2 upstream publishes junos-ex as a delta over junos (6 of 33 conf modules, fewer RPCs), so the junos-ex
+catalog for those trains is the ex modules plus the `junos` family entries that junos-ex already had at EX_BASELINE_TRAIN.
 Only the newest R release per train is used; trains before 23.1 are ignored.
 """
 
@@ -32,8 +34,11 @@ TRAIN_RE = re.compile(r"^(\d+)\.(\d+)$")
 RELEASE_RE = re.compile(r"^(\d+\.\d+)R(\d+)(?:\.(\d+))?(-EVO)?$")
 PLUGIN = pathlib.Path(__file__).resolve().parent / "junos_catalog.py"
 
+# First train whose junos-ex modules are a delta over `junos`, and the last full junos-ex train that says
+# which `junos` entries apply to EX.
+EX_DELTA_FROM = (24, 2)
+EX_BASELINE_TRAIN = "23.4"
 _SYNTAX_DEBUG = "Juniper YANG syntax error: stray 'DEBUG - Unhandled Scenario in emit_list_key()' line"
-_EX_SHRINK = "upstream publishes fewer modules"
 # Known holes in Juniper/yang, keyed (train, family, kind, module); module "*" covers the whole job.
 # Each lands in the data as a gap. A job that yields no data and is not listed here as "*" is fatal.
 KNOWN_GAPS = {
@@ -42,8 +47,6 @@ KNOWN_GAPS = {
     ("24.2", "junos-es", "conf", "junos-es-conf-logical-systems"): _SYNTAX_DEBUG,
     ("24.2", "junos-es", "conf", "junos-es-conf-services"): _SYNTAX_DEBUG,
     ("24.2", "junos-es", "conf", "junos-es-conf-tenants"): _SYNTAX_DEBUG,
-    # junos-ex conf drops from 33 modules (23.4) to 6 from 24.2 on; routing-instances and most protocols vanish.
-    **{(train, "junos-ex", "conf", "*"): _EX_SHRINK for train in ("24.2", "24.4", "25.2", "25.4", "26.2")},
 }
 
 
@@ -56,6 +59,7 @@ class Job:
     kind: str
     models: pathlib.Path
     common: pathlib.Path
+    overlay: bool = False  # the `junos` family's modules, filling a junos-ex delta train
 
 
 @dataclasses.dataclass
@@ -97,6 +101,9 @@ def discover(checkout):
                     models = _models_dir(family_dir / f"{kind}-with-extensions")
                     if models.is_dir():
                         yield Job(train_dir.name, family, kind, models, common)
+                    fill = _models_dir(base / "junos" / f"{kind}-with-extensions")
+                    if family == "junos-ex" and (int(match[1]), int(match[2])) >= EX_DELTA_FROM and fill.is_dir():
+                        yield Job(train_dir.name, family, kind, fill, common, overlay=True)
 
 
 def run_pyang(job):
@@ -127,6 +134,19 @@ def run_pyang(job):
             reason = next((line for line in errors if line.startswith(str(path))), "did not parse")
             missing.append((name, reason))
     return job, data, missing
+
+
+def fill_ex_delta(per_kind, overlays):
+    """Add to each junos-ex delta train the overlay entries (`junos` family) junos-ex already had at
+    EX_BASELINE_TRAIN; entries the ex modules define win. overlays: {(kind, train): {name: body}}."""
+    for (kind, train), entries in overlays.items():
+        ex = per_kind[kind].get("junos-ex", {})
+        baseline = ex.get(EX_BASELINE_TRAIN)
+        if train not in ex or not baseline:
+            continue
+        for name, body in entries.items():
+            if name in baseline and name not in ex[train]:
+                ex[train][name] = body
 
 
 def merge(per_train, gap_trains):
@@ -284,9 +304,17 @@ def main(argv=None):
     if not jobs:
         parser.error(f"no Junos YANG trains >= 23.1 found under {args.checkout}")
     per_kind = {kind: {} for kind in KINDS}
+    overlays = {}
     gaps, fatal = [], []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for job, data, missing in pool.map(run_pyang, jobs):
+            if job.overlay:
+                # A module lost from the overlay would read as removed from EX, so any loss is fatal.
+                if data is None or missing:
+                    fatal.append(f"{job.train} junos {job.kind} (fills junos-ex): {missing[0][0]}: {missing[0][1]}")
+                else:
+                    overlays[(job.kind, job.train)] = data[KINDS[job.kind]]
+                continue
             job_key = (job.train, job.family, job.kind)
             known = {module: reason for (*key, module), reason in KNOWN_GAPS.items() if tuple(key) == job_key}
             if data is None and "*" not in known:
@@ -297,6 +325,7 @@ def main(argv=None):
                 gaps.append({"train": job.train, "family": job.family, "kind": STEMS[job.kind],
                              "module": module, "reason": known.get(module, reason)})
             per_kind[job.kind].setdefault(job.family, {})[job.train] = data[KINDS[job.kind]] if data else {}
+    fill_ex_delta(per_kind, overlays)
     if fatal:
         for failure in fatal:
             print(f"error: {failure}", file=sys.stderr)

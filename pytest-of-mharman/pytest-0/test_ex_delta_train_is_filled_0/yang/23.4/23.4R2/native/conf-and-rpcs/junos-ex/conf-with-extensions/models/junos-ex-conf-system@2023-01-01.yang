@@ -1,0 +1,11 @@
+module junos-ex-conf-system {
+  namespace "http://x/junos-ex/system";
+  prefix s;
+  import junos-ex-conf-root { prefix jc; revision-date 2023-01-01; }
+  revision 2023-01-01;
+  augment /jc:configuration {
+    container system {
+      leaf host-name { type string; }
+    }
+  }
+}

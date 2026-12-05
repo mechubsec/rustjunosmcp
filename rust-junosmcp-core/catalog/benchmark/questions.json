@@ -1360,5 +1360,21 @@
   "expect": [
    "routing-instances"
   ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "port security 802.1x status",
+  "expect": [
+   "get-dot1x-interface-information"
+  ]
+ },
+ {
+  "family": "junos-ex",
+  "kind": "rpc",
+  "query": "bgp neighbors",
+  "expect": [
+   "get-bgp-neighbor-information"
+  ]
  }
 ]

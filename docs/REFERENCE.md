@@ -296,11 +296,15 @@ files in `catalog/data/` add up to about 8.4 MB gzipped and are embedded in
 the binary. Overlay notes (`catalog/notes/`) add field-verified gotchas, such
 as `show arp` being absent on cSRX, to individual entries.
 
+From 24.2 Juniper publishes `junos-ex` as a delta over the `junos` family (6 of
+33 config modules, fewer RPCs). The `junos-ex` data for those trains is the ex
+modules plus the `junos` entries `junos-ex` already had in 23.4; `junos`-only
+additions made after 23.4 and outside the ex delta are not included.
+
 **Known upstream gaps** (each is listed in the data file's `gaps` and
 reported in a lookup `warning`): `junos-es` config in 23.1 (`wlan`) and 24.2
 (`logical-systems`, `services`, `tenants`) have modules Juniper's YANG does not
-parse; `junos-ex` config from 24.2 on has only 6 modules, against 33 in 23.4.
-An entry missing from such a train is assumed unchanged from the previous one.
+parse. An entry missing from such a train is assumed unchanged from the previous one.
 Juniper publishes no YANG for SRX on Junos OS Evolved, so an SRX, vSRX or
 cSRX on an EVO release (such as the SRX440) is answered from `junos-es`,
 with the warning "SRX on Junos OS Evolved: Juniper publishes no SRX EVO YANG;
@@ -362,7 +366,7 @@ configuration path with the catalog for the device's family and train.
 | Catalog match | Unknown `set` path | Unknown `delete`/`deactivate` path |
 |---|---|---|
 | Exact family and train | rejected (`invalid_argument`, with the 3 nearest paths) | warning |
-| Nearest-train fallback, a gap train (`junos-es` 23.1 and 24.2; `junos-ex` 24.2 and later), or SRX on Junos OS Evolved | warning | warning |
+| Nearest-train fallback, a gap train (`junos-es` 23.1 and 24.2), or SRX on Junos OS Evolved | warning | warning |
 
 If facts cannot be read, the model is not covered, or the budget runs out,
 the check is skipped and `warning` says so. `create_junos_change_set` may now
