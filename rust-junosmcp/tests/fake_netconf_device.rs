@@ -311,3 +311,33 @@ fn execute_command_display_set_unwraps_configuration_envelope() {
     assert!(text.contains("set system host-name fake"), "{resp}");
     assert!(!text.contains("configuration-output"), "{resp}");
 }
+
+/// #672: `get_junos_commit_history` returns typed entries, bounded by `limit`.
+#[test]
+fn commit_history_returns_typed_entries() {
+    let (_fake, mut server, _dir) = start(script(vec![(
+        "show system commit",
+        "<output>\n0   2026-12-01 10:00:00 UTC by alice via cli\n    tighten ssh &amp; audit\n1   2026-11-30 09:00:00 UTC by netconf via netconf\n</output>"
+            .to_string(),
+    )]));
+    let resp = call_tool(
+        &mut server,
+        "get_junos_commit_history",
+        json!({ "device": "fake", "limit": 1 }),
+    );
+    assert_ne!(resp.get("isError"), Some(&json!(true)), "{resp}");
+    let text = resp.to_string();
+    assert!(
+        text.contains("alice") && text.contains("tighten ssh & audit"),
+        "{resp}"
+    );
+    assert!(!text.contains("netconf via"), "{resp}");
+    assert!(!text.contains("2026-11-30"), "{resp}");
+
+    let too_many = call_tool(
+        &mut server,
+        "get_junos_commit_history",
+        json!({ "device": "fake", "limit": 51 }),
+    );
+    assert_eq!(too_many.get("isError"), Some(&json!(true)), "{too_many}");
+}

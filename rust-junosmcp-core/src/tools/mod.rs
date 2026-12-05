@@ -14,6 +14,7 @@ pub use execute_rpc::{ExecuteRpcArgs, RpcArgValue};
 pub use lookup_api::LookupApiArgs;
 pub mod changeset;
 pub mod commit_check;
+pub mod commit_history;
 pub mod config_diff;
 pub mod confirm_commit;
 pub mod discard_candidate;
@@ -250,6 +251,28 @@ pub struct ConfigDiffArgs {
     /// Connection timeout in seconds.
     #[serde(default = "default_timeout")]
     pub timeout: u64,
+}
+
+/// Arguments for `get_junos_commit_history`: the device's recent commit log.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(transform = crate::schema_alias::device_aliases)]
+pub struct CommitHistoryArgs {
+    /// The name of the device.
+    #[serde(alias = "router_name", alias = "router")]
+    pub device: String,
+    /// Number of commits to return, newest first (1-50, default 10).
+    #[serde(default = "default_commit_history_limit")]
+    #[schemars(range(min = 1, max = 50))]
+    pub limit: u32,
+    /// Connection timeout in seconds.
+    #[serde(default = "default_timeout")]
+    pub timeout: u64,
+}
+
+/// Default number of commits `get_junos_commit_history` returns.
+fn default_commit_history_limit() -> u32 {
+    10
 }
 
 /// Arguments for `gather_device_facts`: retrieves device inventory facts (model, version, serial).
@@ -1129,6 +1152,7 @@ mod unknown_field_tripwire {
         check::<GetConfigArgs>("GetConfigArgs", &["router_name", "router", "filter"]);
         check::<ConfigDiffArgs>("ConfigDiffArgs", DEVICE);
         check::<GatherFactsArgs>("GatherFactsArgs", DEVICE);
+        check::<CommitHistoryArgs>("CommitHistoryArgs", DEVICE);
         check::<LoadCommitArgs>("LoadCommitArgs", DEVICE);
         check::<CommitCheckArgs>("CommitCheckArgs", DEVICE);
         check::<DiscardCandidateArgs>("DiscardCandidateArgs", DEVICE);

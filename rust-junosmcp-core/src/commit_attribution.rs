@@ -155,6 +155,45 @@ pub fn parse_newest_entry(log: &str) -> Option<CommitLogEntry> {
     })
 }
 
+/// Parse up to `limit` entries, newest first, out of a `show system commit` log.
+///
+/// A header that does not parse ends the list (no best-effort guesses), so a
+/// short result means the log ended or became unreadable there.
+pub fn parse_entries(log: &str, limit: usize) -> Vec<CommitLogEntry> {
+    let pending = commit_confirm_pending(log);
+    let mut entries: Vec<CommitLogEntry> = Vec::new();
+    for line in log.lines().skip_while(|line| !is_header_line(line)) {
+        if is_header_line(line) {
+            if entries.len() == limit {
+                break;
+            }
+            let Some((sequence, timestamp, user, client)) = parse_header(line) else {
+                break;
+            };
+            entries.push(CommitLogEntry {
+                sequence,
+                timestamp,
+                user,
+                client,
+                pending_confirm: pending && entries.is_empty(),
+                comment: None,
+            });
+            continue;
+        }
+        let text = line.trim();
+        if text.is_empty() || text.starts_with("</output") {
+            continue;
+        }
+        if let Some(entry) = entries.last_mut() {
+            entry.comment = Some(match entry.comment.take() {
+                Some(earlier) => format!("{earlier} {text}"),
+                None => text.to_string(),
+            });
+        }
+    }
+    entries
+}
+
 /// Who made commit 0, as far as the device log and the operator-declared
 /// allowlist can positively establish it.
 ///
@@ -413,6 +452,21 @@ pub async fn classify_commit_zero_for_router(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn parse_entries_returns_newest_first_bounded_by_limit() {
+        let all = parse_entries(PENDING_LOG, 10);
+        assert_eq!(all.len(), 2);
+        assert_eq!((all[0].sequence, all[0].pending_confirm), (0, true));
+        assert_eq!(all[0].comment.as_deref(), Some("rollback pending"));
+        assert_eq!(
+            all[1].comment.as_deref(),
+            Some("rotate root password [REDACTED]")
+        );
+        assert!(!all[1].pending_confirm);
+        assert_eq!(parse_entries(PENDING_LOG, 1).len(), 1);
+        assert!(parse_entries("garbage", 5).is_empty());
+    }
 
     // Captured from a lab vSRX on Junos 24.4R1.9 on 2026-11-10 through execute_junos_command.
     pub(crate) const PENDING_LOG: &str = "\
