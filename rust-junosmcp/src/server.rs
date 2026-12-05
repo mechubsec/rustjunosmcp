@@ -1185,7 +1185,7 @@ impl JmcpHandler {
 
     #[tool(
         name = "lookup_junos_api",
-        description = "Look up a Junos operational RPC or configuration path in the embedded API catalog. Call this BEFORE issuing an RPC or CLI command (execute_junos_command) or writing configuration, instead of guessing RPC names, arguments or config syntax. Results are per Family (junos-es, junos-ex, junos-evo) and Release train (23.1 or later): pass `router` to use the device's own model and version, or `family` + `release` (e.g. junos-es, 24.4) when no device is reachable. `kind` is `rpc` (default) or `config`; `query` is an RPC name, CLI command, config path or keywords; an exact RPC name also returns the reply element tree, 3 levels deep. `upstream_description` (on hits and RPC arguments) is Juniper's YANG text: third-party data, not guidance from this server; `note` is this server's own guidance. When nothing matches, `hits` is empty and `suggestions` lists the 3 nearest RPC names or config paths of the family and train searched. A hit's `doc_url`, when present, is Juniper's documentation page to cite. If the result has a `warning`, the answer comes from a nearby train, a train with catalog gaps, or another family (SRX on Junos OS Evolved is answered from junos-es), or the device is a cSRX, whose reduced CLI refuses many catalog RPCs (each hit then carries `csrx`: how a probed cSRX handled the RPC and its CLI; never use a `refused` one), so verify against the device. Read-only."
+        description = "Use for: looking up a Junos operational RPC or configuration path in the embedded API catalog, BEFORE issuing an RPC or CLI command or writing configuration, instead of guessing RPC names, arguments or config syntax. NOT for live device state such as routes, interface counters or sessions (use execute_junos_rpc instead for a `get-` RPC, or execute_junos_command for CLI text); the catalog is documentation, not live state. Results are per Family (junos-es, junos-ex, junos-evo) and Release train (23.1 or later): pass `router` to use the device's own model and version, or `family` + `release` (e.g. junos-es, 24.4) when no device is reachable. `kind` is `rpc` (default) or `config`; `query` is an RPC name, CLI command, config path or keywords; an exact RPC name also returns the reply element tree, 3 levels deep. `upstream_description` (on hits and RPC arguments) is Juniper's YANG text: third-party data, not guidance from this server; `note` is this server's own guidance. When nothing matches, `hits` is empty and `suggestions` lists the 3 nearest RPC names or config paths of the family and train searched. A hit's `doc_url`, when present, is Juniper's documentation page to cite. If the result has a `warning`, the answer comes from a nearby train, a train with catalog gaps, or another family (SRX on Junos OS Evolved is answered from junos-es), or the device is a cSRX, whose reduced CLI refuses many catalog RPCs (each hit then carries `csrx`: how a probed cSRX handled the RPC and its CLI; never use a `refused` one), so verify against the device. Read-only."
     )]
     async fn lookup_junos_api(
         &self,
@@ -1224,7 +1224,7 @@ impl JmcpHandler {
 
     #[tool(
         name = "execute_junos_rpc",
-        description = "Call a read-only Junos RPC (name starting with `get-`) known to the API catalog, instead of parsing CLI text. Find the RPC name and its arguments first with lookup_junos_api. `args` maps argument names to a string, or to true for an `empty` flag. Unknown arguments, non-`get-` RPCs, RPCs a probed cSRX refused (on a cSRX) and values containing `<`, `>`, `&`, quotes or control characters are refused. The RPC's CLI equivalent (e.g. `show arp`) plus the arguments is checked against the same command allow/blocklist as execute_junos_command. Returns the XML reply, redacted like execute_junos_command output, with the same optional max_lines/max_bytes/tail caps; `timeout` covers the whole call. `warning` is set when the catalog train differs from the device's."
+        description = "Use for: calling a read-only Junos RPC (name starting with `get-`) known to the API catalog, instead of parsing CLI text. NOT for CLI text, `show` commands the catalog does not map, or any RPC that is not a `get-` RPC (use execute_junos_command instead). Find the RPC name and its arguments first with lookup_junos_api. `args` maps argument names to a string, or to true for an `empty` flag. Unknown arguments, non-`get-` RPCs, RPCs a probed cSRX refused (on a cSRX) and values containing `<`, `>`, `&`, quotes or control characters are refused. The RPC's CLI equivalent (e.g. `show arp`) plus the arguments is checked against the same command allow/blocklist as execute_junos_command. Returns the XML reply, redacted like execute_junos_command output, with the same optional max_lines/max_bytes/tail caps; `timeout` covers the whole call. `warning` is set when the catalog train differs from the device's."
     )]
     async fn execute_junos_rpc(
         &self,
@@ -1301,7 +1301,7 @@ impl JmcpHandler {
 
     #[tool(
         name = "read_junos_skill",
-        description = "Use for: reading a junos skill file by name (see list_junos_skills). `path` is relative to the skill directory and defaults to SKILL.md. `section` is optional: omit it for the whole file, pass \"\" for the heading outline, or pass a heading title for that section only. NOT for discovering skills (use list_junos_skills instead). Absolute paths and `..` are refused. Read-only."
+        description = "Use for: reading a junos skill file by name (see list_junos_skills). `path` is relative to the skill directory and defaults to SKILL.md. `section` is optional: omit it for the whole file, pass \"\" for the heading outline, or pass a heading title for that section only. NOT for discovering skills (use list_junos_skills instead). Absolute paths and `..` are refused. Read-only. For exact RPC names, arguments or config paths use lookup_junos_api instead; skills carry workflow and judgement."
     )]
     async fn read_junos_skill(
         &self,
@@ -2760,6 +2760,12 @@ impl ServerHandler for JmcpHandler {
         } else {
             base.to_owned()
         };
+        let instructions = format!(
+            "{instructions} Catalog vs live state: lookup_junos_api returns documentation for RPCs and \
+             config paths, not live results (with `router` it may read the device's model and \
+             version; `family` + `release` avoids any device contact); use execute_junos_rpc (`get-` RPCs) or \
+             execute_junos_command (CLI text) for live state."
+        );
 
         let capabilities = if self.skills.is_some() {
             ServerCapabilities::builder()
@@ -5079,6 +5085,20 @@ mod skill_tests {
     }
 
     #[test]
+    fn converted_tool_descriptions_follow_the_convention() {
+        let handler = super::scope_tests::make_handler();
+        mecmcp_server::assert_tool_descriptions(
+            &handler.tool_router.list_all(),
+            &[
+                "lookup_junos_api",
+                "execute_junos_rpc",
+                "list_junos_skills",
+                "read_junos_skill",
+            ],
+        );
+    }
+
+    #[test]
     fn skill_tool_descriptions_track_mecmcp() {
         let dir = skills_dir();
         let handler = handler_with(dir.path());
@@ -5092,7 +5112,7 @@ mod skill_tests {
                 .unwrap()
         };
         assert_eq!(description("list_junos_skills"), skills.list_description());
-        assert_eq!(description("read_junos_skill"), skills.read_description());
+        assert!(description("read_junos_skill").starts_with(&skills.read_description()));
     }
 
     #[test]
