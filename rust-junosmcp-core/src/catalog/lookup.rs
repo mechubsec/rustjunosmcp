@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::{
     Catalog, ConfigEntry, Data, Inexact, OutputTree, Resolution, RpcInput, RpcVariant, Text, Train,
-    platform::CsrxSupport,
+    platform::CsrxSupport, write_check::edit_distance,
 };
 
 /// An RPC as defined for a Resolution's train.
@@ -271,6 +271,58 @@ impl Catalog {
             .take(limit)
             .map(|(_, name, variant)| rpc_hit(res, data, name, variant, true, false))
             .collect()
+    }
+
+    /// Longest query, in characters, a suggestion considers; edit distance is
+    /// quadratic, and a longer query is no more likely to be a near-typo.
+    const MAX_SUGGEST_QUERY: usize = 100;
+
+    /// Up to 3 RPC names nearest `query` on the resolved train, by edit
+    /// distance to the name or CLI, for a lookup that found nothing.
+    pub fn suggest_rpc(&self, res: &Resolution, query: &str) -> Vec<String> {
+        let Some(data) = self.rpc_data(res.family) else {
+            return Vec::new();
+        };
+        let query: String = query
+            .split('|')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase()
+            .chars()
+            .take(Self::MAX_SUGGEST_QUERY)
+            .collect();
+        let dashed = query.split_whitespace().collect::<Vec<_>>().join("-");
+        let mut ranked: Vec<(usize, &String)> = data
+            .entries
+            .iter()
+            .filter_map(|(name, variants)| {
+                let variant = rpc_variant(variants, res.used)?;
+                let distance = [
+                    edit_distance(&dashed, name),
+                    edit_distance(&query, &variant.cli),
+                ];
+                Some((distance.into_iter().min()?, name))
+            })
+            .collect();
+        ranked.sort();
+        ranked
+            .into_iter()
+            .take(3)
+            .map(|(_, name)| name.clone())
+            .collect()
+    }
+
+    /// Up to 3 configuration paths nearest `query`, for a lookup that found nothing.
+    pub fn suggest_config(&self, res: &Resolution, query: &str) -> Vec<String> {
+        let query: String = query.chars().take(Self::MAX_SUGGEST_QUERY).collect();
+        let tokens: Vec<String> = query
+            .to_lowercase()
+            .split(|ch: char| ch == '/' || ch.is_whitespace())
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+            .collect();
+        super::write_check::nearest(self, res, &tokens)
     }
 
     /// Configuration paths matching `query` (space- or `/`-separated) on the

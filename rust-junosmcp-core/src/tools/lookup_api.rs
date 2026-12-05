@@ -297,21 +297,34 @@ pub(crate) async fn run(
         LookupKind::Rpc => catalog.resolve_rpc(family, train, inexact),
         LookupKind::Config => catalog.resolve_config(family, train, inexact),
     });
-    let hits = match args.kind {
+    let (hits, suggestions) = crate::catalog::off_runtime(|| match args.kind {
         LookupKind::Rpc => {
-            serde_json::to_value(catalog.lookup_rpc(&resolution, &args.query, limit))?
+            let hits = catalog.lookup_rpc(&resolution, &args.query, limit);
+            let suggestions = hits
+                .is_empty()
+                .then(|| catalog.suggest_rpc(&resolution, &args.query));
+            (serde_json::to_value(hits), suggestions)
         }
         LookupKind::Config => {
-            serde_json::to_value(catalog.lookup_config(&resolution, &args.query, limit))?
+            let hits = catalog.lookup_config(&resolution, &args.query, limit);
+            let suggestions = hits
+                .is_empty()
+                .then(|| catalog.suggest_config(&resolution, &args.query));
+            (serde_json::to_value(hits), suggestions)
         }
-    };
-    Ok(json!({
+    });
+    let mut result = json!({
         "family": resolution.family.as_str(),
         "train_requested": resolution.requested.to_string(),
         "train_used": resolution.used.to_string(),
         "warning": resolution.warning,
-        "hits": hits,
-    }))
+        "hits": hits?,
+    });
+    // No match: name the nearest entries of the family and train searched.
+    if let Some(suggestions) = suggestions {
+        result["suggestions"] = json!(suggestions);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -501,6 +514,48 @@ mod tests {
         assert_eq!(out["family"], "junos-es");
         assert_eq!(out["train_requested"], "24.4");
         assert!(out["hits"].is_array());
+    }
+
+    #[tokio::test]
+    async fn no_match_returns_nearest_suggestions() {
+        let cache = DeviceTrainCache::default();
+        let mut missing = args(None, Some("junos-es"), Some("25.4"));
+        missing.query = "get-arp-table-informaton".into();
+        let out = run(&fixture_catalog(), missing, manager(), &cache)
+            .await
+            .unwrap();
+        assert_eq!(out["hits"], json!([]));
+        let suggestions = out["suggestions"].as_array().unwrap();
+        assert_eq!(suggestions[0], "get-arp-table-information");
+        assert!(suggestions.len() <= 3);
+        assert_eq!(out["family"], "junos-es");
+        assert_eq!(out["train_used"], "25.4");
+
+        let mut config = args(None, Some("junos-es"), Some("25.4"));
+        config.kind = LookupKind::Config;
+        config.query = "securty polices".into();
+        let out = run(&fixture_catalog(), config, manager(), &cache)
+            .await
+            .unwrap();
+        assert_eq!(out["suggestions"][0], "security");
+
+        let hit = run(
+            &fixture_catalog(),
+            args(None, Some("junos-es"), Some("25.4")),
+            manager(),
+            &cache,
+        )
+        .await
+        .unwrap();
+        assert!(hit.get("suggestions").is_none(), "{hit}");
+
+        // A huge no-match query is cut before any edit distance is computed.
+        let mut huge = args(None, Some("junos-es"), Some("25.4"));
+        huge.query = "z".repeat(200_000);
+        let out = run(&fixture_catalog(), huge, manager(), &cache)
+            .await
+            .unwrap();
+        assert!(out["suggestions"].is_array(), "{out}");
     }
 
     #[tokio::test]

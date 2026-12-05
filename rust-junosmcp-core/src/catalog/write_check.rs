@@ -428,7 +428,7 @@ fn xml_path_exists(catalog: &Catalog, res: &Resolution, names: &[&str]) -> bool 
 }
 
 /// Levenshtein distance between two tokens.
-fn edit_distance(left: &str, right: &str) -> usize {
+pub(super) fn edit_distance(left: &str, right: &str) -> usize {
     let right: Vec<char> = right.chars().collect();
     let mut row: Vec<usize> = (0..=right.len()).collect();
     for (i, lch) in left.chars().enumerate() {
@@ -448,7 +448,7 @@ fn edit_distance(left: &str, right: &str) -> usize {
 /// Up to 3 catalog paths nearest the first bad token of `tokens`: paths whose
 /// parent words all appear earlier in the line, most shared words first, then
 /// by edit distance of their last word to the bad token.
-fn nearest(catalog: &Catalog, res: &Resolution, tokens: &[String]) -> Vec<String> {
+pub(super) fn nearest(catalog: &Catalog, res: &Resolution, tokens: &[String]) -> Vec<String> {
     let Some(data) = catalog.config_data(res.family) else {
         return Vec::new();
     };
