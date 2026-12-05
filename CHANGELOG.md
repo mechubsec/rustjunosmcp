@@ -73,6 +73,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Changed
 
+- Breaking for clients that read it: `lookup_junos_api` and `execute_junos_rpc` catalog hits now
+  name Juniper's YANG text `upstream_description` (RPC hits, their arguments, and
+  config hits) instead of `description`, so it reads as third-party data apart from
+  the server's own `note` (#719).
 - `execute_junos_command` honours a trailing `| display xml` or
   `| display json`: it asks the device for that output format instead of text,
   which Junos returned before because it ignores the pipe over NETCONF. The
