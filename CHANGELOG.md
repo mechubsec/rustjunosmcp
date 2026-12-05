@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-05
+
+Patch release: bump mecmcp to 0.38.2 so skill-read audit records no longer echo caller-supplied section, name or path (mecmcp#675).
+
 ### Changed
 
 - Bump mecmcp to 0.38.2 (crates, CI and release workflow pins). Skill-read audit records no longer echo the caller-supplied section, name or path (mecmcp#675).
