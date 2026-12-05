@@ -5,9 +5,9 @@
 //! the `Result<serde_json::Value, JmcpError>` into the appropriate rmcp content.
 
 use mecmcp_audit::AuditScope;
+use mecmcp_server::skills::SkillTools;
 use mecmcp_server::{ToolErrorCode, tool_error_coded};
 use rmcp::handler::server::router::tool::ToolRouter;
-use rmcp::handler::server::skill_catalog::SkillCatalog;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
     CallToolRequestParams, CallToolResult, ContentBlock, Extensions, GetSkillRequestParams,
@@ -710,7 +710,7 @@ pub struct JmcpHandler {
     /// Family and train of routers, shared by the API-catalog tools.
     train_cache: Arc<rust_junosmcp_core::tools::lookup_api::DeviceTrainCache>,
     /// Junos skills served over MCP (SEP-2640); `None` when no skills loaded.
-    skills: Option<Arc<SkillCatalog>>,
+    skills: Option<SkillTools>,
     /// Whether to allow destructive operations on plane-owned devices.
     /// Defaults to false (refuse). Set via --allow-plane-owned-writes CLI flag.
     allow_plane_owned_writes: bool,
@@ -1279,39 +1279,29 @@ impl JmcpHandler {
 
     #[tool(
         name = "list_junos_skills",
-        description = "List the Junos skills this server carries: workflow and judgement guidance (API lookup, config paths, EX switching, NETCONF) that goes with the tools. Returns [{name, description, uri}]. Read one with read_junos_skill. Use this when your client does not surface MCP skills itself. Read-only."
+        description = "Use for: listing the junos skills this server carries (workflow and judgement guidance that goes with the tools); returns [{name, description, uri}]. Use when your client does not surface MCP skills itself. NOT for reading a skill (use read_junos_skill instead). Read-only."
     )]
     async fn list_junos_skills(
         &self,
         extensions: Extensions,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let ctx = caller_ctx(&extensions);
+        if let Some(skills) = &self.skills {
+            return Ok(skills.list_call(ctx, rust_junosmcp_auth::WRITE_TOOLS));
+        }
+        // No skills directory loaded: the tool stays listed and answers empty.
         let mut audit = audit_scope(ctx, "list_junos_skills", "read", Vec::new());
         if let Err(e) = self.check_tool_scope(ctx, "list_junos_skills") {
             audit.deny("tool_scope");
             return Self::scope_to_call_result(e);
         }
-        let listed: Vec<Value> = self
-            .skills
-            .iter()
-            .flat_map(|catalog| catalog.skills())
-            .map(|skill| {
-                serde_json::json!({
-                    "name": skill.frontmatter.name,
-                    "description": skill.frontmatter.description,
-                    "uri": skill.uri,
-                })
-            })
-            .collect();
         audit.succeed();
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            serde_json::to_string_pretty(&listed).unwrap_or_else(|e| e.to_string()),
-        )]))
+        Ok(CallToolResult::success(vec![ContentBlock::text("[]")]))
     }
 
     #[tool(
         name = "read_junos_skill",
-        description = "Read a file of a Junos skill by name (see list_junos_skills). `path` is relative to the skill directory and defaults to SKILL.md; a skill's SKILL.md names its reference files. Absolute paths and `..` are refused. Read-only."
+        description = "Use for: reading a junos skill file by name (see list_junos_skills). `path` is relative to the skill directory and defaults to SKILL.md. `section` is optional: omit it for the whole file, pass \"\" for the heading outline, or pass a heading title for that section only. NOT for discovering skills (use list_junos_skills instead). Absolute paths and `..` are refused. Read-only."
     )]
     async fn read_junos_skill(
         &self,
@@ -1319,25 +1309,27 @@ impl JmcpHandler {
         extensions: Extensions,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let ctx = caller_ctx(&extensions);
+        // Static skill text, not device output: neither mecmcp nor call_tool's
+        // last-mile pass redacts it (STATIC_CONTENT_TOOLS).
+        if let Some(skills) = &self.skills {
+            return Ok(skills.read_call(
+                ctx,
+                rust_junosmcp_auth::WRITE_TOOLS,
+                &args.name,
+                args.path.as_deref(),
+                args.section.as_deref(),
+            ));
+        }
         let mut audit = audit_scope(ctx, "read_junos_skill", "read", Vec::new());
         if let Err(e) = self.check_tool_scope(ctx, "read_junos_skill") {
             audit.deny("tool_scope");
             return Self::scope_to_call_result(e);
         }
-        let result = self.read_skill_file(&args);
-        match &result {
-            Ok(text) => {
-                audit.meta("output_bytes", text.len() as u64);
-                audit.succeed();
-            }
-            Err(e) => fail_redacted(&mut audit, e.audit_kind(), e),
-        }
-        match result {
-            // Static skill text, not device output: neither this handler nor
-            // call_tool's last-mile pass redacts it (STATIC_CONTENT_TOOLS).
-            Ok(text) => Ok(CallToolResult::success(vec![ContentBlock::text(text)])),
-            Err(e) => Ok(coded_error_result(&e)),
-        }
+        let error = rust_junosmcp_core::JmcpError::Validation(
+            "no skills are loaded; list skills with list_junos_skills".into(),
+        );
+        fail_redacted(&mut audit, error.audit_kind(), &error);
+        Ok(coded_error_result(&error))
     }
 
     #[tool(
@@ -2735,51 +2727,17 @@ pub struct ReadSkillArgs {
     /// File inside the skill, relative to its directory (default `SKILL.md`).
     #[serde(default)]
     pub path: Option<String>,
-}
-
-/// Whether `part` can be one segment of a skill name or file path.
-fn is_plain_segment(part: &str) -> bool {
-    !part.is_empty() && part != "." && part != ".." && !part.contains(['\\', '\0'])
+    /// Markdown section: omit for the whole file, `""` for the heading outline,
+    /// or a heading title for that section only.
+    #[serde(default)]
+    pub section: Option<String>,
 }
 
 impl JmcpHandler {
-    /// Serve skills from `catalog` over MCP and through the skill tools.
-    pub fn with_skills(mut self, catalog: Arc<SkillCatalog>) -> Self {
-        self.skills = Some(catalog);
+    /// Serve skills over MCP and through the skill tools.
+    pub fn with_skills(mut self, skills: SkillTools) -> Self {
+        self.skills = Some(skills);
         self
-    }
-
-    /// Text of one skill file. Resolves through the catalog's own `skill://`
-    /// map, so nothing outside the loaded skills is reachable; the segment
-    /// check only gives a clear error for `..` and absolute paths.
-    fn read_skill_file(
-        &self,
-        args: &ReadSkillArgs,
-    ) -> Result<String, rust_junosmcp_core::JmcpError> {
-        use rust_junosmcp_core::JmcpError;
-        let relative = args.path.as_deref().unwrap_or("SKILL.md");
-        let well_formed =
-            args.name.split('/').all(is_plain_segment) && relative.split('/').all(is_plain_segment);
-        if !well_formed {
-            return Err(JmcpError::Validation(
-                "skill name and path must be relative, without `..`, empty segments or backslashes"
-                    .into(),
-            ));
-        }
-        let uri = format!("skill://{}/{relative}", args.name);
-        let found = self
-            .skills
-            .as_ref()
-            .and_then(|catalog| catalog.read_resource(&uri))
-            .ok_or_else(|| {
-                JmcpError::Validation(format!(
-                    "no skill file {uri}; list skills with list_junos_skills"
-                ))
-            })?;
-        match found.contents.into_iter().next() {
-            Some(rmcp::model::ResourceContents::TextResourceContents { text, .. }) => Ok(text),
-            _ => Err(JmcpError::Validation(format!("{uri} is not a text file"))),
-        }
     }
 }
 
@@ -2914,7 +2872,7 @@ impl ServerHandler for JmcpHandler {
     ) -> Result<ListSkillsResult, rmcp::ErrorData> {
         Ok(self.skills.as_ref().map_or_else(
             || ListSkillsResult::with_all_items(Vec::new()),
-            |c| c.list_skills(),
+            |c| c.catalog().list_skills(),
         ))
     }
 
@@ -2924,7 +2882,7 @@ impl ServerHandler for JmcpHandler {
         _context: RequestContext<RoleServer>,
     ) -> Result<GetSkillResult, rmcp::ErrorData> {
         match &self.skills {
-            Some(catalog) => catalog.get_skill(&request.uri),
+            Some(skills) => skills.catalog().get_skill(&request.uri),
             None => Err(rmcp::ErrorData::invalid_params(
                 format!("unknown skill {}", request.uri),
                 None,
@@ -2938,7 +2896,7 @@ impl ServerHandler for JmcpHandler {
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceDirectoryResult, rmcp::ErrorData> {
         match &self.skills {
-            Some(catalog) => catalog.read_resource_directory(&request.uri),
+            Some(skills) => skills.catalog().read_resource_directory(&request.uri),
             None => Err(rmcp::ErrorData::invalid_params(
                 format!("not a directory: {}", request.uri),
                 None,
@@ -2954,7 +2912,7 @@ impl ServerHandler for JmcpHandler {
         let resources = self
             .skills
             .as_ref()
-            .map_or_else(Vec::new, |c| c.resources());
+            .map_or_else(Vec::new, |c| c.catalog().resources());
         Ok(ListResourcesResult::with_all_items(resources))
     }
 
@@ -2965,7 +2923,7 @@ impl ServerHandler for JmcpHandler {
     ) -> Result<ReadResourceResponse, rmcp::ErrorData> {
         self.skills
             .as_ref()
-            .and_then(|catalog| catalog.read_resource(&request.uri))
+            .and_then(|skills| skills.catalog().read_resource(&request.uri))
             .map(Into::into)
             .ok_or_else(|| rmcp::ErrorData::resource_not_found(request.uri, None))
     }
@@ -5003,13 +4961,34 @@ mod skill_tests {
     }
 
     fn handler_with(dir: &std::path::Path) -> JmcpHandler {
-        let catalog = SkillCatalog::from_dir(dir).unwrap();
-        super::scope_tests::make_handler().with_skills(Arc::new(catalog))
+        let skills = SkillTools::load(dir, "junos").unwrap();
+        super::scope_tests::make_handler().with_skills(skills)
     }
 
     fn text_of(result: CallToolResult) -> String {
         let value = serde_json::to_value(&result).unwrap();
         value["content"][0]["text"].as_str().unwrap().to_owned()
+    }
+
+    /// `read_junos_skill` through the tool handler: text, or the error flag.
+    async fn read(
+        handler: &JmcpHandler,
+        name: &str,
+        path: Option<&str>,
+        section: Option<&str>,
+    ) -> (bool, String) {
+        let result = handler
+            .read_junos_skill(
+                Parameters(ReadSkillArgs {
+                    name: name.into(),
+                    path: path.map(str::to_owned),
+                    section: section.map(str::to_owned),
+                }),
+                Extensions::default(),
+            )
+            .await
+            .unwrap();
+        (result.is_error == Some(true), text_of(result))
     }
 
     #[tokio::test]
@@ -5021,33 +5000,19 @@ mod skill_tests {
             .await
             .unwrap();
         let listed: Vec<Value> = serde_json::from_str(&text_of(listed)).unwrap();
-        let catalog_names: Vec<String> = handler
-            .skills
-            .as_ref()
-            .unwrap()
-            .skills()
-            .into_iter()
-            .map(|skill| skill.frontmatter.name)
-            .collect();
-        let tool_names: Vec<String> = listed
+        let tool_names: Vec<&str> = listed
             .iter()
-            .map(|item| item["name"].as_str().unwrap().to_owned())
+            .map(|item| item["name"].as_str().unwrap())
             .collect();
-        assert_eq!(tool_names, catalog_names);
+        assert_eq!(tool_names, ["alpha", "beta"]);
         assert_eq!(listed[0]["uri"], "skill://alpha/SKILL.md");
         assert_eq!(listed[0]["description"], "The alpha skill.");
 
-        let read = |name: &str, path: Option<&str>| {
-            handler.read_skill_file(&ReadSkillArgs {
-                name: name.into(),
-                path: path.map(str::to_owned),
-            })
-        };
-        let via_tool = read("alpha", None).unwrap();
         let via_catalog = handler
             .skills
             .as_ref()
             .unwrap()
+            .catalog()
             .read_resource("skill://alpha/SKILL.md")
             .unwrap();
         let rmcp::model::ResourceContents::TextResourceContents { text, .. } =
@@ -5055,12 +5020,43 @@ mod skill_tests {
         else {
             panic!("SKILL.md must be text");
         };
-        assert_eq!(&via_tool, text);
-        assert_eq!(read("beta", Some("references/note.md")).unwrap(), "a note");
+        assert_eq!(
+            read(&handler, "alpha", None, None).await,
+            (false, text.clone())
+        );
+        assert_eq!(
+            read(&handler, "beta", Some("references/note.md"), None).await,
+            (false, "a note".to_owned())
+        );
     }
 
-    #[test]
-    fn read_junos_skill_cannot_leave_the_skill_directory() {
+    #[tokio::test]
+    async fn read_junos_skill_sections() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill = dir.path().join("gamma");
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(
+            skill.join("SKILL.md"),
+            "---\nname: gamma\ndescription: g\n---\n# Top\nintro\n## One\nfirst\n## Two\nsecond\n",
+        )
+        .unwrap();
+        let handler = handler_with(dir.path());
+        let (_, outline) = read(&handler, "gamma", None, Some("")).await;
+        assert!(
+            outline.contains("One") && outline.contains("Two"),
+            "{outline}"
+        );
+        let (failed, one) = read(&handler, "gamma", None, Some("One")).await;
+        assert!(
+            !failed && one.contains("first") && !one.contains("second"),
+            "{one}"
+        );
+        let (failed, _) = read(&handler, "gamma", None, Some("Nope")).await;
+        assert!(failed);
+    }
+
+    #[tokio::test]
+    async fn read_junos_skill_cannot_leave_the_skill_directory() {
         let dir = skills_dir();
         let handler = handler_with(dir.path());
         let attempts = [
@@ -5077,12 +5073,26 @@ mod skill_tests {
             ("nope", "SKILL.md"),
         ];
         for (name, path) in attempts {
-            let result = handler.read_skill_file(&ReadSkillArgs {
-                name: name.into(),
-                path: Some(path.into()),
-            });
-            assert!(result.is_err(), "{name} {path} must be refused");
+            let (failed, _) = read(&handler, name, Some(path), None).await;
+            assert!(failed, "{name} {path} must be refused");
         }
+    }
+
+    #[test]
+    fn skill_tool_descriptions_track_mecmcp() {
+        let dir = skills_dir();
+        let handler = handler_with(dir.path());
+        let skills = handler.skills.as_ref().unwrap();
+        let tools = handler.tool_router.list_all();
+        let description = |name: &str| {
+            tools
+                .iter()
+                .find(|tool| tool.name == name)
+                .and_then(|tool| tool.description.as_deref().map(str::to_owned))
+                .unwrap()
+        };
+        assert_eq!(description("list_junos_skills"), skills.list_description());
+        assert_eq!(description("read_junos_skill"), skills.read_description());
     }
 
     #[test]
@@ -5114,13 +5124,6 @@ mod skill_tests {
             .await
             .unwrap();
         assert_eq!(text_of(listed), "[]");
-        assert!(
-            handler
-                .read_skill_file(&ReadSkillArgs {
-                    name: "alpha".into(),
-                    path: None
-                })
-                .is_err()
-        );
+        assert!(read(&handler, "alpha", None, None).await.0);
     }
 }

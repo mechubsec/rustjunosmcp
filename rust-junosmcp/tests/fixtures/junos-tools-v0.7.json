@@ -1585,7 +1585,7 @@
   },
   "list_junos_skills": {
     "name": "list_junos_skills",
-    "description": "List the Junos skills this server carries: workflow and judgement guidance (API lookup, config paths, EX switching, NETCONF) that goes with the tools. Returns [{name, description, uri}]. Read one with read_junos_skill. Use this when your client does not surface MCP skills itself. Read-only.",
+    "description": "Use for: listing the junos skills this server carries (workflow and judgement guidance that goes with the tools); returns [{name, description, uri}]. Use when your client does not surface MCP skills itself. NOT for reading a skill (use read_junos_skill instead). Read-only.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -1826,7 +1826,7 @@
   },
   "read_junos_skill": {
     "name": "read_junos_skill",
-    "description": "Read a file of a Junos skill by name (see list_junos_skills). `path` is relative to the skill directory and defaults to SKILL.md; a skill's SKILL.md names its reference files. Absolute paths and `..` are refused. Read-only.",
+    "description": "Use for: reading a junos skill file by name (see list_junos_skills). `path` is relative to the skill directory and defaults to SKILL.md. `section` is optional: omit it for the whole file, pass \"\" for the heading outline, or pass a heading title for that section only. NOT for discovering skills (use list_junos_skills instead). Absolute paths and `..` are refused. Read-only.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "required": [
@@ -1841,6 +1841,14 @@
         },
         "path": {
           "description": "File inside the skill, relative to its directory (default `SKILL.md`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "section": {
+          "description": "Markdown section: omit for the whole file, `\"\"` for the heading outline,\nor a heading title for that section only.",
           "type": [
             "string",
             "null"
