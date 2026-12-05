@@ -520,7 +520,7 @@ mod tests {
     async fn no_match_returns_nearest_suggestions() {
         let cache = DeviceTrainCache::default();
         let mut missing = args(None, Some("junos-es"), Some("25.4"));
-        missing.query = "get-arp-table-informaton".into();
+        missing.query = "get-arp-tabel-informaton".into();
         let out = run(&fixture_catalog(), missing, manager(), &cache)
             .await
             .unwrap();
@@ -533,7 +533,7 @@ mod tests {
 
         let mut config = args(None, Some("junos-es"), Some("25.4"));
         config.kind = LookupKind::Config;
-        config.query = "securty polices".into();
+        config.query = "secxrty polxces".into();
         let out = run(&fixture_catalog(), config, manager(), &cache)
             .await
             .unwrap();

@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::{
     Catalog, ConfigEntry, Data, Inexact, OutputTree, Resolution, RpcInput, RpcVariant, Text, Train,
-    platform::CsrxSupport, write_check::edit_distance,
+    platform::CsrxSupport, rank, write_check::edit_distance,
 };
 
 /// An RPC as defined for a Resolution's train.
@@ -145,12 +145,6 @@ fn rpc_hit(
     }
 }
 
-/// How many lowercase `words` occur in `haystack`.
-fn score(words: &[&str], haystack: &str) -> usize {
-    let haystack = haystack.to_lowercase();
-    words.iter().filter(|word| haystack.contains(*word)).count()
-}
-
 /// The number of tokens in `cli` when it is a whole-token prefix of `query`.
 fn cli_prefix_len(cli: &str, query: &str) -> Option<usize> {
     let mut query_tokens = query.split_whitespace();
@@ -211,6 +205,9 @@ fn child(parent: &str, token: &str) -> String {
     }
 }
 
+/// Score discount per level of configuration path depth in keyword ranking.
+const DEPTH_PENALTY: f64 = 0.25;
+
 impl Catalog {
     /// RPCs matching `query` on the resolved train, best first.
     ///
@@ -257,19 +254,40 @@ impl Catalog {
             return by_cli;
         }
 
-        let words: Vec<&str> = query.split_whitespace().collect();
-        let mut ranked: Vec<(usize, &String, &RpcVariant)> = in_train()
-            .map(|(name, variant)| {
-                let text = format!(
-                    "{name} {} {}",
-                    variant.cli,
-                    variant.description.as_deref().unwrap_or_default()
-                );
-                (score(&words, &text), name, variant)
+        let index =
+            data.index.get_or_init(|| {
+                let texts: Vec<String> = data
+                    .entries
+                    .values()
+                    .map(|variants| {
+                        variants
+                            .iter()
+                            .flat_map(|variant| [&variant.description, &variant.note])
+                            .flatten()
+                            .map(|text| &**text)
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .collect();
+                rank::Index::build(data.entries.iter().zip(&texts).map(
+                    |((name, variants), text)| rank::Doc {
+                        name,
+                        cli: variants.first().map_or("", |variant| &variant.cli),
+                        text,
+                        prior: 1.0,
+                    },
+                ))
+            });
+        let entries: Vec<(&String, &Vec<RpcVariant>)> = data.entries.iter().collect();
+        let mut ranked: Vec<(f64, &String, &RpcVariant)> = index
+            .score(&query, |id| rpc_variant(entries[id].1, res.used).is_some())
+            .into_iter()
+            .filter_map(|(id, value)| {
+                let (name, variants) = entries[id];
+                Some((value, name, rpc_variant(variants, res.used)?))
             })
-            .filter(|(matched, ..)| *matched > 0)
             .collect();
-        ranked.sort_by(|left, right| right.0.cmp(&left.0).then(left.1.cmp(right.1)));
+        ranked.sort_by(|left, right| right.0.total_cmp(&left.0).then(left.1.cmp(right.1)));
         ranked
             .into_iter()
             .take(limit)
@@ -371,23 +389,32 @@ impl Catalog {
                 .collect();
         }
 
-        let mut ranked: Vec<(usize, &String, &ConfigEntry)> = data
-            .entries
-            .iter()
-            .filter_map(|(candidate, variants)| {
-                let entry = config_entry(variants, res.used)?;
-                let text = format!(
-                    "{candidate} {}",
-                    entry.description.as_deref().unwrap_or_default()
-                );
-                let matched = score(&words, &text);
-                (matched > 0).then_some((matched, candidate, entry))
+        let index = data.index.get_or_init(|| {
+            rank::Index::build(data.entries.iter().map(|(path, variants)| {
+                rank::Doc {
+                    name: path,
+                    cli: "",
+                    text: variants
+                        .first()
+                        .and_then(|entry| entry.description.as_deref())
+                        .unwrap_or_default(),
+                    prior: 1.0 / (1.0 + DEPTH_PENALTY * depth(path) as f64),
+                }
+            }))
+        });
+        let entries: Vec<(&String, &Vec<ConfigEntry>)> = data.entries.iter().collect();
+        let mut ranked: Vec<(f64, &String, &ConfigEntry)> = index
+            .score(&query, |id| config_entry(entries[id].1, res.used).is_some())
+            .into_iter()
+            .filter_map(|(id, value)| {
+                let (path, variants) = entries[id];
+                Some((value, path, config_entry(variants, res.used)?))
             })
             .collect();
         ranked.sort_by(|left, right| {
             right
                 .0
-                .cmp(&left.0)
+                .total_cmp(&left.0)
                 .then(depth(left.1).cmp(&depth(right.1)))
                 .then(left.1.cmp(right.1))
         });

@@ -1,32 +1,32 @@
 {
   "junos-es": {
     "config": {
-      "recall_at_1": 0.3043,
-      "recall_at_5": 0.4782
+      "recall_at_1": 0.6086,
+      "recall_at_5": 0.8695
     },
     "rpc": {
-      "recall_at_1": 0.2564,
-      "recall_at_5": 0.4102
+      "recall_at_1": 0.6923,
+      "recall_at_5": 0.8717
     }
   },
   "junos-evo": {
     "config": {
-      "recall_at_1": 0.2727,
-      "recall_at_5": 0.6818
+      "recall_at_1": 0.5909,
+      "recall_at_5": 0.8636
     },
     "rpc": {
-      "recall_at_1": 0.1875,
-      "recall_at_5": 0.4375
+      "recall_at_1": 0.7812,
+      "recall_at_5": 0.9375
     }
   },
   "junos-ex": {
     "config": {
-      "recall_at_1": 0.3333,
-      "recall_at_5": 0.6666
+      "recall_at_1": 0.6666,
+      "recall_at_5": 0.8571
     },
     "rpc": {
-      "recall_at_1": 0.2903,
-      "recall_at_5": 0.5806
+      "recall_at_1": 0.9032,
+      "recall_at_5": 0.9677
     }
   }
 }
