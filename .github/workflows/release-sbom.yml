@@ -33,7 +33,7 @@ jobs:
       packages: write # cosign attest pushes the attestation to GHCR
       id-token: write # keyless cosign signing (see reusable-release-image.yml)
     # Pinned to mecmcp main after #502 merged (squash). Repin to a mecmcp tag once one is cut.
-    uses: mechubsec/mecmcp/.github/workflows/reusable-attest-release-sbom.yml@d40c55749af402cc1bba015847deaf18adbc5537
+    uses: mechubsec/mecmcp/.github/workflows/reusable-attest-release-sbom.yml@10272b03ea71c9d1b81001ee48dbe8607c43e0db # v0.38.0
     with:
       image: ghcr.io/${{ github.repository }}
       cargo-manifest-path: rust-junosmcp/Cargo.toml
