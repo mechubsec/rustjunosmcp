@@ -8,6 +8,7 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Changed
 
+- Bump mecmcp to 0.38.1 (crates, CI and release workflow pins). BFD `session` output is no longer over-redacted by `mecmcp_redact` (mecmcp#672): BFD session text is no longer masked.
 - Tool descriptions for `lookup_junos_api`, `execute_junos_rpc`, `list_junos_skills` and `read_junos_skill` follow the use-for / NOT-for convention (#715), checked by `assert_tool_descriptions`; the server instructions state the catalog-versus-live-state split. Descriptions only: no schema or behavior change.
 - Skill serving (SEP-2640 resources plus `list_junos_skills` / `read_junos_skill`) moved to `mecmcp_server::skills` (#723). Tool names, arguments and results are unchanged; `read_junos_skill` gains an optional `section` argument (whole file, `""` outline, or one heading). The two tool descriptions now follow the use-for / NOT-for convention.
 - Bump mecmcp to 0.38.0 (crates, CI and release workflow pins; metrics 0.25 and metrics-exporter-prometheus 0.19 to match mecmcp-transport). `ApprovalRecord` gains `plan_digest`; no change needed here. The approval state schema becomes 10 only on the first plan-bound approval.
