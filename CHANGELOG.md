@@ -6,6 +6,16 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- `lookup_junos_api` keyword ranking is now BM25 over name, CLI and description
+  text with Junos synonyms (`neighbor`/`peer`, `mac`/`ethernet-switching`, ...),
+  plural stemming, one-edit typo tolerance, a demotion of `clear-`/`request-`
+  RPCs unless the query asks for an action, and a depth discount so a config
+  parent outranks its children. Exact name, CLI-prefix and exact-path stages are
+  unchanged. A typo'd query that now finds the right entry no longer returns
+  `suggestions` (#713).
+
 ### Added
 
 - `get_junos_commit_history` (read scope): a device's recent commits, newest first,

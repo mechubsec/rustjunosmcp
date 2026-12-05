@@ -326,7 +326,9 @@ command, config path or keywords); `kind` (`rpc`, default, or `config`);
 `limit` (default 10, max 50); `timeout`. Only a hit on the exact RPC name
 carries the reply element tree (`output`), cut to 3 levels with
 `output_truncated: true` when deeper elements were left out; CLI and keyword
-hits carry none; a reply tree over 16 KB at 3 levels is cut shallower. A
+hits carry none; keyword hits are ranked by BM25 over name, CLI and
+description text, with a reviewed Junos synonym table (`neighbor`/`peer`) and
+one-edit typo tolerance, all offline; a reply tree over 16 KB at 3 levels is cut shallower. A
 reply from a nearby train, another family (SRX on Junos OS Evolved is answered
 from junos-es), a cSRX (reduced CLI), or a train with gaps carries a `warning`. With `router` it
 reads device facts when its 15-minute train cache is cold; the cache is

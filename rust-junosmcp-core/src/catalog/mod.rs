@@ -6,6 +6,7 @@
 
 mod lookup;
 pub mod platform;
+mod rank;
 mod version;
 mod write_check;
 
@@ -269,6 +270,8 @@ struct Data<T> {
     outputs: Vec<OutputTree>,
     /// RPC name, or space-joined Configuration path → definitions per train run.
     entries: BTreeMap<String, Vec<T>>,
+    /// Keyword-ranking index over `entries`, built on first lookup.
+    index: OnceLock<rank::Index>,
 }
 
 /// Parses one catalog file, which must hold exactly one Family.
@@ -289,6 +292,7 @@ fn parse<T: DeserializeOwned>(json: impl Read) -> Result<(Family, Data<T>), Jmcp
         gaps: file.gaps,
         outputs: file.outputs,
         entries,
+        index: OnceLock::new(),
     };
     Ok((name.parse()?, data))
 }
