@@ -228,3 +228,51 @@ def test_doc_url_is_lifted_from_the_note_and_a_missing_link_warns(tmp_path, caps
     assert entries["get-a"][0]["doc_url"] == "https://www.juniper.net/documentation/us/en/x/show-a.html"
     assert "doc_url" not in entries["get-b"][0]
     assert "get-b.md has no Juniper documentation link" in capsys.readouterr().err
+
+
+def _ex_checkout(tmp_path):
+    """junos-ex full at 23.4 (root + system); at 24.2 only a delta root, with `junos` holding system."""
+    checkout = tmp_path / "yang"
+    common = FIXTURES / "23.4/23.4R2/native/conf-and-rpcs/common"
+    root = (
+        "module {fam}-conf-root {{\n  namespace \"http://x/{fam}/root\";\n  prefix jc;\n  revision 2023-01-01;\n"
+        "  container configuration {{\n    config true;\n    leaf-list apply-groups {{ type string; }}\n{extra}  }}\n}}\n"
+    )
+    system = (
+        "module {fam}-conf-system {{\n  namespace \"http://x/{fam}/system\";\n  prefix s;\n"
+        "  import {fam}-conf-root {{ prefix jc; revision-date 2023-01-01; }}\n  revision 2023-01-01;\n"
+        "  augment /jc:configuration {{\n    container system {{\n      leaf host-name {{ type string; }}\n{extra}"
+        "    }}\n  }}\n}}\n"
+    )
+
+    def write(train, release, family, modules):
+        native = checkout / train / release / "native/conf-and-rpcs"
+        if not (native / "common").exists():
+            shutil.copytree(common, native / "common")
+        models = native / family / "conf-with-extensions/models"
+        models.mkdir(parents=True)
+        for name, text in modules.items():
+            (models / f"{family}-conf-{name}@2023-01-01.yang").write_text(text)
+
+    write("23.4", "23.4R2", "junos-ex", {
+        "root": root.format(fam="junos-ex", extra=""), "system": system.format(fam="junos-ex", extra="")})
+    write("24.2", "24.2R1", "junos-ex", {
+        "root": root.format(fam="junos-ex", extra="    container ex-only { leaf port { type string; } }\n")})
+    write("24.2", "24.2R1", "junos", {
+        "root": root.format(fam="junos", extra=""),
+        "system": system.format(fam="junos", extra="      leaf brand-new { type string; }\n")})
+    return checkout
+
+
+def test_ex_delta_train_is_filled_from_junos_within_the_ex_baseline(tmp_path):
+    out_dir = tmp_path / "out"
+    generate.main([str(_ex_checkout(tmp_path)), str(out_dir), "--commit", FAKE_SHA])
+    entries = _load(out_dir, "config-junos-ex")["families"]["junos-ex"]
+
+    def trains(name):
+        return sorted({train for variant in entries[name] for train in variant["trains"]})
+
+    assert trains("ex-only") == ["24.2"]  # the delta modules' own entry
+    assert trains("system host-name") == ["23.4", "24.2"]  # filled: junos-ex had it at the baseline
+    assert trains("system") == ["23.4", "24.2"]
+    assert "system brand-new" not in entries  # junos-only, never in junos-ex's baseline: not filled
