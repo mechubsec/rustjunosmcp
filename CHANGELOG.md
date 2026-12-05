@@ -13,6 +13,11 @@ All notable user-facing changes are recorded here. Format loosely follows
   generator now fills those trains from `junos` entries EX already had in 23.4. Ex
   config no longer carries 23.4 forward as a gap train, and 24.2+ EX RPCs such as
   `get-bgp-neighbor-information` and `get-dot1x-interface-information` are back (#718).
+- The Junos API catalog is its own `junos-catalog` crate (data, lookup, `check_config_paths`),
+  so rustmistmcp and rustsdcmcp can validate `set` lines against a device's family and
+  release; `rust_junosmcp_core::catalog` re-exports it unchanged. New:
+  `Catalog::resolve_config_for(model, version)` and policy-free `unknown_config_paths`.
+  Consumers pin it as a git tag dependency (see `junos-catalog/README.md`) (#711).
 - `lookup_junos_api` keyword ranking is now BM25 over name, CLI and description
   text with Junos synonyms (`neighbor`/`peer`, `mac`/`ethernet-switching`, ...),
   plural stemming, one-edit typo tolerance, a demotion of `clear-`/`request-`

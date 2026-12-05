@@ -18,7 +18,7 @@
   - File transfer, SCP, support-bundle and package-lifecycle tools: path handling and injection.
   - The tamper-evident audit chain and its egress options.
 - Less important: CLI parsing, packaging scripts under `packaging/` and `scripts/`, docs, and the SRX workflow helpers where they only format read-only output.
-- Out of scope: third-party crates and the shared `mecmcp-*` libraries (separate repositories consumed by git tag; report issues there), the vendored Juniper YANG-derived data under `rust-junosmcp-core/catalog/data`, and the Junos device itself or its privilege model (the server can do what its SSH login class allows).
+- Out of scope: third-party crates and the shared `mecmcp-*` libraries (separate repositories consumed by git tag; report issues there), the vendored Juniper YANG-derived data under `junos-catalog/catalog/data`, and the Junos device itself or its privilege model (the server can do what its SSH login class allows).
 
 ## How to exercise it
 - `cargo test --locked --workspace --all-features` runs the offline suite. It uses loopback fake NETCONF/SSH servers and an offline fake IdP, so no real device or network is needed.

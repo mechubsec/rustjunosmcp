@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::error::JmcpError;
+use crate::CatalogError;
 
 /// The Juniper schema lineage a device belongs to (see `GLOSSARY.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
@@ -40,14 +40,14 @@ impl fmt::Display for Family {
 }
 
 impl FromStr for Family {
-    type Err = JmcpError;
+    type Err = CatalogError;
 
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         Family::ALL
             .into_iter()
             .find(|family| family.as_str().eq_ignore_ascii_case(name.trim()))
             .ok_or_else(|| {
-                JmcpError::Validation(format!(
+                CatalogError::Validation(format!(
                     "unknown family {name:?}; expected junos-es, junos-ex or junos-evo"
                 ))
             })
@@ -76,11 +76,11 @@ impl fmt::Display for Train {
 }
 
 impl FromStr for Train {
-    type Err = JmcpError;
+    type Err = CatalogError;
 
     /// Parses a bare train (`"23.4"`); use [`train_for`] for full version strings.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let invalid = || JmcpError::Validation(format!("invalid release train {text:?}"));
+        let invalid = || CatalogError::Validation(format!("invalid release train {text:?}"));
         let (major, minor) = text.trim().split_once('.').ok_or_else(invalid)?;
         Ok(Train {
             major: major.parse().map_err(|_| invalid())?,
