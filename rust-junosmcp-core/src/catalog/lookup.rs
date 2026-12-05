@@ -283,12 +283,15 @@ impl Catalog {
         let Some(data) = self.rpc_data(res.family) else {
             return Vec::new();
         };
-        let query = query
+        let query: String = query
             .split('|')
             .next()
             .unwrap_or_default()
             .trim()
-            .to_lowercase();
+            .to_lowercase()
+            .chars()
+            .take(Self::MAX_SUGGEST_QUERY)
+            .collect();
         let dashed = query.split_whitespace().collect::<Vec<_>>().join("-");
         let mut ranked: Vec<(usize, &String)> = data
             .entries
