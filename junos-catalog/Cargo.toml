@@ -1,0 +1,36 @@
+[package]
+name        = "junos-catalog"
+version     = "2.9.1"
+edition.workspace     = true
+# Code is MIT; the embedded data is a transformed extract of Juniper's Apache-2.0
+# YANG models (see catalog/NOTICE and catalog/LICENSE-juniper-yang).
+license     = "MIT AND Apache-2.0"
+repository.workspace  = true
+authors.workspace     = true
+description = "Embedded Junos API catalog: RPCs and configuration paths per family and release, with lookup and set-line validation."
+readme      = "README.md"
+include     = ["src/**", "catalog/data/**", "catalog/platforms/**", "catalog/NOTICE", "catalog/SOURCE", "catalog/LICENSE-juniper-yang", "tests/fixtures/**", "README.md"]
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code  = "forbid"
+
+[lints.clippy]
+all         = { level = "warn", priority = -1 }
+dbg_macro   = "deny"
+todo        = "deny"
+unwrap_used = "deny"
+
+[features]
+# Derive `schemars::JsonSchema` on `Identity`.
+schemars = ["dep:schemars"]
+# `fixture_catalog`, `Catalog::embedded_fresh` and `Catalog::loaded`, for tests
+# of crates that consume this one.
+test-support = []
+
+[dependencies]
+serde      = { workspace = true }
+serde_json = { workspace = true }
+thiserror  = { workspace = true }
+flate2     = "1"
+schemars   = { workspace = true, optional = true }

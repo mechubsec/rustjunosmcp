@@ -5,6 +5,8 @@
 This Rust workspace implements one Junos and SRX MCP server:
 
 - `rust-junosmcp/` is the unified Junos/SRX MCP server.
+- `junos-catalog/` owns the embedded Junos API catalog (data, lookup, set-line
+  validation); other servers depend on it by git tag.
 - `rust-junosmcp-core/` owns device I/O, base tools, and HTTP limits.
 - `rust-junosmcp-srx-core/` owns optional SRX workflows.
 - `rust-junosmcp-auth/` is the auth security boundary.

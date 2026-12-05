@@ -1,10 +1,8 @@
 //! Write-path validation: reject configuration paths the device's release
 //! does not have, the main defence against invented configuration.
 
-use rustez::ConfigPayload;
-
 use super::{Catalog, Resolution};
-use crate::error::JmcpError;
+use crate::CatalogError;
 
 /// `set`-format verbs whose argument is a configuration path. `edit`, `top`,
 /// `up` and `exit` move the level (see `set_paths`); other verbs (`insert`,
@@ -53,12 +51,70 @@ struct Checked {
     strict: bool,
 }
 
-/// Checks every configuration path in `payload` against the resolved train.
+/// Configuration text to check, in the format a load would use.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConfigPayload {
+    /// `set` / `delete` lines (display set).
+    Set(String),
+    /// Curly-brace configuration text.
+    Text(String),
+    /// Configuration XML.
+    Xml(String),
+}
+
+/// A configuration line whose path is not in the catalog for a train.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnknownPath {
+    /// The offending line (or path), as written.
+    pub line: String,
+    /// Up to 3 nearest catalog paths, best first.
+    pub nearest: Vec<String>,
+    /// False for `delete`/`deactivate` lines and lines after `up` or `exit`
+    /// (whose hierarchy level is not tracked): callers should only warn.
+    pub strict: bool,
+}
+
+/// The paths of `payload` the catalog does not know on the resolved train,
+/// with no policy applied: [`check_config_paths`] adds the reject-or-warn
+/// rule; a caller covering several devices applies its own.
 ///
 /// `set` lines check the path after the verb, relative to any `edit`; text
 /// and XML check top-level and second-level statement names only. Skips
 /// `groups`, `apply-groups`, comments, blank lines and wildcard (`<*>`) or
 /// `replace:`-style markers.
+pub fn unknown_config_paths(
+    catalog: &Catalog,
+    res: &Resolution,
+    payload: &ConfigPayload,
+) -> Vec<UnknownPath> {
+    unknown(catalog, res, payload)
+        .into_iter()
+        .map(|path| UnknownPath {
+            nearest: nearest(catalog, res, &path.tokens),
+            line: path.line,
+            strict: path.strict,
+        })
+        .collect()
+}
+
+fn unknown(catalog: &Catalog, res: &Resolution, payload: &ConfigPayload) -> Vec<Checked> {
+    let (paths, exists): (_, PathCheck) = match payload {
+        ConfigPayload::Set(text) => (set_paths(text), Catalog::config_path_exists),
+        ConfigPayload::Text(text) => (text_paths(text), Catalog::config_path_exists),
+        ConfigPayload::Xml(text) => (xml_paths(text), xml_path_exists),
+    };
+    paths
+        .into_iter()
+        .filter(|path| !skipped(&path.tokens))
+        .filter(|path| {
+            let tokens: Vec<&str> = path.tokens.iter().map(String::as_str).collect();
+            !(exists(catalog, res, &tokens) || known_omission(&tokens))
+        })
+        .collect()
+}
+
+/// Checks every configuration path in `payload` against the resolved train
+/// (see [`unknown_config_paths`] for what is checked).
 ///
 /// On an exact resolution (`res.warning.is_none()`) unknown paths are an
 /// error naming each bad line and up to 3 nearest catalog paths. They are
@@ -69,24 +125,14 @@ pub fn check_config_paths(
     catalog: &Catalog,
     res: &Resolution,
     payload: &ConfigPayload,
-) -> Result<Vec<String>, JmcpError> {
-    let (paths, exists): (_, PathCheck) = match payload {
-        ConfigPayload::Set(text) => (set_paths(text), Catalog::config_path_exists),
-        ConfigPayload::Text(text) => (text_paths(text), Catalog::config_path_exists),
-        ConfigPayload::Xml(text) => (xml_paths(text), xml_path_exists),
-    };
-    let (errors, warnings): (Vec<Checked>, Vec<Checked>) = paths
+) -> Result<Vec<String>, CatalogError> {
+    let (errors, warnings): (Vec<Checked>, Vec<Checked>) = unknown(catalog, res, payload)
         .into_iter()
-        .filter(|path| !skipped(&path.tokens))
-        .filter(|path| {
-            let tokens: Vec<&str> = path.tokens.iter().map(String::as_str).collect();
-            !(exists(catalog, res, &tokens) || known_omission(&tokens))
-        })
         .partition(|path| path.strict && res.warning.is_none());
 
     let target = format!("{} {}", res.family, res.used);
     if !errors.is_empty() {
-        return Err(JmcpError::Validation(format!(
+        return Err(CatalogError::Validation(format!(
             "configuration paths not in the {target} API catalog: {}. Use lookup_junos_api \
              (kind=config) to find the right path.",
             describe(catalog, res, &errors)
@@ -626,7 +672,7 @@ mod tests {
                 major: 25,
                 minor: 4,
             },
-            Some(crate::catalog::Inexact::SrxEvo),
+            Some(crate::Inexact::SrxEvo),
         );
         assert_eq!(
             check_config_paths(&catalog, &guessed, &set("set securty x"))
@@ -789,37 +835,37 @@ mod tests {
                 "bench-ex2300",
                 Family::JunosEx,
                 "23.4R2-S2.1",
-                include_str!("../../tests/fixtures/write_check/bench-ex2300.set"),
+                include_str!("../tests/fixtures/write_check/bench-ex2300.set"),
             ),
             (
                 "bench-srx1600",
                 Family::JunosEs,
                 "25.4R1.12",
-                include_str!("../../tests/fixtures/write_check/bench-srx1600.set"),
+                include_str!("../tests/fixtures/write_check/bench-srx1600.set"),
             ),
             (
                 "bench-srx440",
                 Family::JunosEs,
                 "25.4X300-D40.2-EVO",
-                include_str!("../../tests/fixtures/write_check/bench-srx440.set"),
+                include_str!("../tests/fixtures/write_check/bench-srx440.set"),
             ),
             (
                 "bench-srx345",
                 Family::JunosEs,
                 "25.4R1-S2.3",
-                include_str!("../../tests/fixtures/write_check/bench-srx345.set"),
+                include_str!("../tests/fixtures/write_check/bench-srx345.set"),
             ),
             (
                 "bench-vsrx-inet",
                 Family::JunosEs,
                 "26.2R1.7",
-                include_str!("../../tests/fixtures/write_check/bench-vsrx-inet.set"),
+                include_str!("../tests/fixtures/write_check/bench-vsrx-inet.set"),
             ),
             (
                 "bench-csrx",
                 Family::JunosEs,
                 "26.2R1.7",
-                include_str!("../../tests/fixtures/write_check/bench-csrx.set"),
+                include_str!("../tests/fixtures/write_check/bench-csrx.set"),
             ),
         ];
         let catalog = Catalog::embedded();

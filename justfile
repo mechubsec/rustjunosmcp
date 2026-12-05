@@ -34,11 +34,11 @@ security:
 
 release-check: fmt lint test security
 
-# Regenerate rust-junosmcp-core/catalog/data from the Juniper/yang commit pinned in SOURCE.
+# Regenerate junos-catalog/catalog/data from the Juniper/yang commit pinned in SOURCE.
 catalog:
     #!/usr/bin/env bash
     set -euo pipefail
-    sha=$(sed -n 's/^commit: *//p' rust-junosmcp-core/catalog/SOURCE)
+    sha=$(sed -n 's/^commit: *//p' junos-catalog/catalog/SOURCE)
     dir=target/juniper-yang
     if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$sha" ]; then
         rm -rf "$dir"
@@ -56,13 +56,13 @@ catalog:
         git -C "$dir" fetch -q --depth 1 --filter=blob:none origin "$sha"
         git -C "$dir" checkout -q FETCH_HEAD
     fi
-    cp "$dir/LICENSE" rust-junosmcp-core/catalog/LICENSE-juniper-yang
+    cp "$dir/LICENSE" junos-catalog/catalog/LICENSE-juniper-yang
     uv run --with pyang==2.6.1 --with 'setuptools<81' python -W ignore::UserWarning \
-        scripts/catalog/generate.py "$dir" rust-junosmcp-core/catalog/data \
-        --notes rust-junosmcp-core/catalog/notes
+        scripts/catalog/generate.py "$dir" junos-catalog/catalog/data \
+        --notes junos-catalog/catalog/notes
 
 # Runs on a host holding the device key; about an hour per train. Read-only.
 # Probe which junos-es `show` RPCs a cSRX accepts into catalog/platforms/csrx-<train>.json.
 probe-csrx host port user key known_hosts:
-    python3 -I scripts/catalog/probe_platform.py rust-junosmcp-core/catalog/data/rpc-junos-es.json.gz \
-        junos-es {{host}} {{port}} {{user}} {{key}} {{known_hosts}} rust-junosmcp-core/catalog/platforms
+    python3 -I scripts/catalog/probe_platform.py junos-catalog/catalog/data/rpc-junos-es.json.gz \
+        junos-es {{host}} {{port}} {{user}} {{key}} {{known_hosts}} junos-catalog/catalog/platforms

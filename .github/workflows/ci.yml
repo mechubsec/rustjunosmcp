@@ -42,11 +42,11 @@ jobs:
 
       - name: Format check (our packages)
         working-directory: RustJunosMCP
-        run: cargo fmt -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core -- --check
+        run: cargo fmt -p junos-catalog -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core -- --check
 
       - name: Clippy (our packages)
         working-directory: RustJunosMCP
-        run: cargo clippy -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core --all-targets --locked -- -D warnings
+        run: cargo clippy -p junos-catalog -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core --all-targets --locked -- -D warnings
 
       - name: Build
         working-directory: RustJunosMCP

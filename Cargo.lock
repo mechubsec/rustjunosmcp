@@ -1795,6 +1795,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "junos-catalog"
+version = "2.9.1"
+dependencies = [
+ "flate2",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "keccak"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3289,12 +3300,12 @@ dependencies = [
  "axum",
  "chrono",
  "dashmap",
- "flate2",
  "futures",
  "globset",
  "http",
  "http-body",
  "http-body-util",
+ "junos-catalog",
  "mecmcp-audit",
  "mecmcp-auth",
  "mecmcp-changeset",

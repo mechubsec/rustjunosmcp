@@ -3,6 +3,9 @@
 //!
 //! Each Family's RPC and configuration data is decoded the first time it is
 //! queried, so a server that only talks to SRX never parses the EX or EVO data.
+//! See the crate README for pinning and memory.
+
+#![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod lookup;
 pub mod platform;
@@ -22,29 +25,41 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub use lookup::{ConfigHit, RpcHit};
 pub use version::{CSRX_WARNING, Family, Inexact, SRX_EVO_WARNING, Train, family_for, train_for};
-pub use write_check::check_config_paths;
-
-use crate::error::JmcpError;
+pub use write_check::{ConfigPayload, UnknownPath, check_config_paths, unknown_config_paths};
 
 /// Gzipped `(rpc, config)` data per Family, in [`Family::ALL`] order.
 const EMBEDDED: [(&[u8], &[u8]); 3] = [
     (
-        include_bytes!("../../catalog/data/rpc-junos-es.json.gz"),
-        include_bytes!("../../catalog/data/config-junos-es.json.gz"),
+        include_bytes!("../catalog/data/rpc-junos-es.json.gz"),
+        include_bytes!("../catalog/data/config-junos-es.json.gz"),
     ),
     (
-        include_bytes!("../../catalog/data/rpc-junos-ex.json.gz"),
-        include_bytes!("../../catalog/data/config-junos-ex.json.gz"),
+        include_bytes!("../catalog/data/rpc-junos-ex.json.gz"),
+        include_bytes!("../catalog/data/config-junos-ex.json.gz"),
     ),
     (
-        include_bytes!("../../catalog/data/rpc-junos-evo.json.gz"),
-        include_bytes!("../../catalog/data/config-junos-evo.json.gz"),
+        include_bytes!("../catalog/data/rpc-junos-evo.json.gz"),
+        include_bytes!("../catalog/data/config-junos-evo.json.gz"),
     ),
 ];
 
+/// Why a catalog operation failed.
+#[derive(Debug, thiserror::Error)]
+pub enum CatalogError {
+    /// Bad input: an unknown family or train, a malformed catalog file, or
+    /// configuration paths the catalog rejects. The text is user-facing.
+    #[error("validation error: {0}")]
+    Validation(String),
+
+    /// A catalog file did not parse as JSON.
+    #[error("json: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
 /// What catalog this binary carries, read from `catalog/data/manifest.json`
 /// (written by the generator) so no catalog data is decoded to report it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Identity {
     /// The Juniper/yang repository and commit the data was generated from.
     pub source: IdentitySource,
@@ -55,7 +70,8 @@ pub struct Identity {
 }
 
 /// Where the catalog data came from.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct IdentitySource {
     /// Upstream repository, such as `Juniper/yang`.
     pub repo: String,
@@ -67,7 +83,7 @@ pub struct IdentitySource {
 pub fn identity() -> &'static Identity {
     static IDENTITY: OnceLock<Identity> = OnceLock::new();
     IDENTITY.get_or_init(|| {
-        serde_json::from_str(include_str!("../../catalog/data/manifest.json"))
+        serde_json::from_str(include_str!("../catalog/data/manifest.json"))
             .expect("catalog manifest.json is valid; the generator writes it")
     })
 }
@@ -275,13 +291,13 @@ struct Data<T> {
 }
 
 /// Parses one catalog file, which must hold exactly one Family.
-fn parse<T: DeserializeOwned>(json: impl Read) -> Result<(Family, Data<T>), JmcpError> {
+fn parse<T: DeserializeOwned>(json: impl Read) -> Result<(Family, Data<T>), CatalogError> {
     let file = serde_json::from_reader::<_, File<T>>(BufReader::new(json));
     INTERNED.with_borrow_mut(|seen| *seen = HashSet::new());
     let file = file?;
     let mut families = file.families.into_iter();
     let (Some((name, mut entries)), None) = (families.next(), families.next()) else {
-        return Err(JmcpError::Validation(
+        return Err(CatalogError::Validation(
             "a catalog file must hold exactly one family".into(),
         ));
     };
@@ -341,18 +357,6 @@ fn load_embedded_clis(family: Family) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Runs `f`, which may parse a catalog file on first use (about a second),
-/// without stalling a tokio worker: through `block_in_place` on a
-/// multi-thread runtime, inline elsewhere (current-thread tests).
-pub fn off_runtime<R>(f: impl FnOnce() -> R) -> R {
-    match tokio::runtime::Handle::try_current() {
-        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
-            tokio::task::block_in_place(f)
-        }
-        _ => f(),
-    }
-}
-
 /// The Junos API Catalog.
 pub struct Catalog {
     /// Empty slots are filled from [`EMBEDDED`] on first use when set.
@@ -380,14 +384,16 @@ impl Catalog {
     }
 
     /// A fresh embedded catalog with nothing loaded, for load-state tests.
-    #[cfg(test)]
-    pub(crate) fn embedded_fresh() -> Catalog {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn embedded_fresh() -> Catalog {
         Catalog::embedded_unloaded()
     }
 
     /// Which Families' `(rpc, config)` data are loaded, in [`Family::ALL`] order.
-    #[cfg(test)]
-    pub(crate) fn loaded(&self) -> [(bool, bool); 3] {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn loaded(&self) -> [(bool, bool); 3] {
         [0, 1, 2].map(|slot| {
             (
                 self.rpc[slot].get().is_some(),
@@ -398,11 +404,11 @@ impl Catalog {
 
     /// A catalog holding one Family, from plain (not gzipped) RPC and
     /// configuration files in the generator's per-family format. For tests.
-    pub fn from_json(rpc: &[u8], config: &[u8]) -> Result<Catalog, JmcpError> {
+    pub fn from_json(rpc: &[u8], config: &[u8]) -> Result<Catalog, CatalogError> {
         let (rpc_family, rpc) = parse::<RpcVariant>(rpc)?;
         let (config_family, config) = parse::<ConfigEntry>(config)?;
         if rpc_family != config_family {
-            return Err(JmcpError::Validation(format!(
+            return Err(CatalogError::Validation(format!(
                 "rpc file is {rpc_family} but config file is {config_family}"
             )));
         }
@@ -464,7 +470,8 @@ impl Catalog {
     /// gaps in either; [`resolve_rpc`](Self::resolve_rpc) and
     /// [`resolve_config`](Self::resolve_config) load one kind; production
     /// callers use those, so this is test-only.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
     pub fn resolve(
         &self,
         family: Family,
@@ -499,6 +506,16 @@ impl Catalog {
         inexact: Option<Inexact>,
     ) -> Resolution {
         self.resolve_in(family, requested, inexact, None, self.config_data(family))
+    }
+
+    /// [`resolve_config`](Self::resolve_config) for a device's reported `model`
+    /// and `version` (`"srx345"`, `"24.4R1.9"`), so a caller with no device
+    /// session can check configuration for it. `None` when the catalog does
+    /// not cover the model (see [`family_for`]) or the release is below 23.1
+    /// (see [`train_for`]).
+    pub fn resolve_config_for(&self, model: &str, version: &str) -> Option<Resolution> {
+        let (family, inexact) = family_for(model, version)?;
+        Some(self.resolve_config(family, train_for(version)?, inexact))
     }
 
     fn resolve_in(
@@ -567,13 +584,14 @@ impl Catalog {
 }
 
 /// A catalog of the junos-es fixture in `tests/fixtures/catalog/`.
-#[cfg(test)]
-pub(crate) fn fixture_catalog() -> Catalog {
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn fixture_catalog() -> Catalog {
     Catalog::from_json(
-        include_bytes!("../../tests/fixtures/catalog/rpc.json"),
-        include_bytes!("../../tests/fixtures/catalog/config.json"),
+        include_bytes!("../tests/fixtures/catalog/rpc.json"),
+        include_bytes!("../tests/fixtures/catalog/config.json"),
     )
-    .unwrap()
+    .expect("the fixture catalog parses")
 }
 
 #[cfg(test)]
@@ -581,7 +599,7 @@ mod tests {
     #[test]
     fn manifest_matches_the_embedded_data_and_source() {
         let manifest = identity();
-        let source = include_str!("../../catalog/SOURCE");
+        let source = include_str!("../catalog/SOURCE");
         assert!(
             source.contains(&manifest.source.commit),
             "manifest commit differs from catalog/SOURCE; run `just catalog` or generate.py --manifest-only"
@@ -621,6 +639,21 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_consumer_can_validate_set_lines_for_a_model_and_version() {
+        let catalog = fixture_catalog();
+        let res = catalog.resolve_config_for("SRX345", "25.4R1.12").unwrap();
+        assert_eq!(res.family, Family::JunosEs);
+        let payload =
+            ConfigPayload::Set("set system name-server 1.1.1.1\nset system host-nam r1".into());
+        let unknown = unknown_config_paths(&catalog, &res, &payload);
+        assert_eq!(unknown.len(), 1);
+        assert_eq!(unknown[0].line, "set system host-nam r1");
+        assert!(unknown[0].strict);
+        assert!(catalog.resolve_config_for("mx480", "25.4R1.12").is_none());
+        assert!(catalog.resolve_config_for("srx345", "21.4R1").is_none());
+    }
 
     fn train(major: u16, minor: u16) -> Train {
         Train { major, minor }
@@ -698,7 +731,7 @@ mod tests {
 
     #[test]
     fn from_json_rejects_mismatched_families() {
-        let rpc = include_bytes!("../../tests/fixtures/catalog/rpc.json");
+        let rpc = include_bytes!("../tests/fixtures/catalog/rpc.json");
         let config = br#"{"trains":[],"families":{"junos-ex":{}}}"#;
         assert!(Catalog::from_json(rpc, config).is_err());
     }
