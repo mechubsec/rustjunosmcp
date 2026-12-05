@@ -16,6 +16,9 @@ All notable user-facing changes are recorded here. Format loosely follows
   commit, release trains per family and overlay note count, read from a new
   `catalog/data/manifest.json` the generator writes (a test fails if it drifts
   from `SOURCE` or the data) (#720).
+- `lookup_junos_api` with no match returns `suggestions`: up to 3 nearest RPC names
+  or configuration paths of the family and train searched, instead of only an
+  empty `hits` list (#717).
 - Lookup-quality benchmark for the embedded API catalog: 170 hand-written
   questions across `junos-es`, `junos-ex` and `junos-evo`, with recall@1 and
   recall@5 floors per family and kind gating CI
