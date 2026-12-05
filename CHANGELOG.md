@@ -8,6 +8,7 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Changed
 
+- Skill serving (SEP-2640 resources plus `list_junos_skills` / `read_junos_skill`) moved to `mecmcp_server::skills` (#723). Tool names, arguments and results are unchanged; `read_junos_skill` gains an optional `section` argument (whole file, `""` outline, or one heading). The two tool descriptions now follow the use-for / NOT-for convention.
 - Bump mecmcp to 0.38.0 (crates, CI and release workflow pins; metrics 0.25 and metrics-exporter-prometheus 0.19 to match mecmcp-transport). `ApprovalRecord` gains `plan_digest`; no change needed here. The approval state schema becomes 10 only on the first plan-bound approval.
 - Catalog `junos-ex` data from 24.2 on is complete again: Juniper publishes EX as a
   delta over the `junos` family from 24.2 (config 6 of 33 modules, fewer RPCs), so the
