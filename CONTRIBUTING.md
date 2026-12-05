@@ -26,6 +26,7 @@ This is a Cargo workspace (`resolver = "2"`) with four members:
 
 - `rust-junosmcp` — the unified Junos/SRX MCP server binary.
 - `rust-junosmcp-core` — device I/O, the core Junos tools, and HTTP limits.
+- `junos-catalog` — the embedded Junos API catalog, reused by other servers (see its README).
 - `rust-junosmcp-auth` — the auth security boundary.
 - `rust-junosmcp-srx-core` — optional SRX security workflows (enabled by
   default, but not part of `[workspace] default-members`, so a plain
@@ -56,8 +57,8 @@ cargo test -p rust-junosmcp --no-default-features --locked
 Format and lint, both required to pass in CI (`.github/workflows/ci.yml`):
 
 ```sh
-cargo fmt -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core -- --check
-cargo clippy -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core --all-targets -- -D warnings
+cargo fmt -p junos-catalog -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core -- --check
+cargo clippy -p junos-catalog -p rust-junosmcp-core -p rust-junosmcp -p rust-junosmcp-auth -p rust-junosmcp-srx-core --all-targets -- -D warnings
 ```
 
 Dependency and secret-scanning checks, both required to pass in CI

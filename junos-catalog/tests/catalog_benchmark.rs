@@ -6,12 +6,12 @@
 //! `catalog/benchmark/baseline.json`.
 //!
 //! Update the floors after an intended ranking change:
-//! `UPDATE_CATALOG_BENCHMARK=1 cargo test -p rust-junosmcp-core --test catalog_benchmark`
+//! `UPDATE_CATALOG_BENCHMARK=1 cargo test -p junos-catalog --test catalog_benchmark`
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use rust_junosmcp_core::catalog::{Catalog, Family, Resolution, Train};
+use junos_catalog::{Catalog, Family, Resolution, Train};
 use serde::{Deserialize, Serialize};
 
 const LIMIT: usize = 5;

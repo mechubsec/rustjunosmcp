@@ -1,7 +1,7 @@
 """Verify the embedded Junos API catalog against the bench lab, read-only.
 
 Run: cd ~/Projects/mechubbench && BENCH_MCP_URL=<bench MCP url> uv run python <repo>/scripts/catalog/verify_lab.py \
-    <repo>/rust-junosmcp-core/catalog/data <repo>/scripts/catalog/lab-results \
+    <repo>/junos-catalog/catalog/data <repo>/scripts/catalog/lab-results \
     <repo>/rust-junosmcp/tests/fixtures/catalog-lab
 
 Talks only to the bench MCP server (bearer token read from mechubbench's

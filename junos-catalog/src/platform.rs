@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::Train;
 
 /// The probe files, one per probed cSRX train.
-const CSRX_PROBES: &[&str] = &[include_str!("../../catalog/platforms/csrx-26.2.json")];
+const CSRX_PROBES: &[&str] = &[include_str!("../catalog/platforms/csrx-26.2.json")];
 
 /// One RPC or CLI result: a bare status, or a status with the device's message.
 #[derive(Debug, Deserialize)]
