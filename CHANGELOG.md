@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-05
+
+Major release: catalog hits rename the YANG `description` field to `upstream_description` (#719), a breaking change for clients that read it. New workspace crate `junos-catalog` is released at the same version.
+
 ### Changed
 
 - Bump mecmcp to 0.38.1 (crates, CI and release workflow pins). BFD `session` output is no longer over-redacted by `mecmcp_redact` (mecmcp#672): BFD session text is no longer masked.
