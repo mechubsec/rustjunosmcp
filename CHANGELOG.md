@@ -8,6 +8,11 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Changed
 
+- Catalog `junos-ex` data from 24.2 on is complete again: Juniper publishes EX as a
+  delta over the `junos` family from 24.2 (config 6 of 33 modules, fewer RPCs), so the
+  generator now fills those trains from `junos` entries EX already had in 23.4. Ex
+  config no longer carries 23.4 forward as a gap train, and 24.2+ EX RPCs such as
+  `get-bgp-neighbor-information` and `get-dot1x-interface-information` are back (#718).
 - `lookup_junos_api` keyword ranking is now BM25 over name, CLI and description
   text with Junos synonyms (`neighbor`/`peer`, `mac`/`ethernet-switching`, ...),
   plural stemming, one-edit typo tolerance, a demotion of `clear-`/`request-`

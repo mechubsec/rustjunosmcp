@@ -25,8 +25,8 @@
       "recall_at_5": 0.8571
     },
     "rpc": {
-      "recall_at_1": 0.9032,
-      "recall_at_5": 0.9677
+      "recall_at_1": 0.909,
+      "recall_at_5": 0.9696
     }
   }
 }
