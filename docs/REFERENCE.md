@@ -403,6 +403,10 @@ not tool-scoped: any valid token, including a read-only one, can read them.
 Clients that do not speak the extension have two read-scope fallback tools,
 `list_junos_skills` and `read_junos_skill` (`skill://<name>/<path>`; paths
 with `..`, empty segments, backslashes or a leading `/` are refused).
+`read_junos_skill` also takes an optional `section`: omit it for the whole file,
+pass `""` for the heading outline, or a heading title for that section only.
+Skill serving is `mecmcp_server::skills` (mecmcp 0.38); this server only
+supplies the `junos` tool prefix.
 
 **Dependency review.** The `skills-fs` feature of `rmcp` added to `Cargo.lock`:
 `cap-std`, `cap-primitives`, `fs-set-times`, `io-extras`, `io-lifetimes`,
