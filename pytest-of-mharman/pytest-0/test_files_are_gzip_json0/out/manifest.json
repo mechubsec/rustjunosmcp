@@ -1,0 +1,19 @@
+{
+  "families": {
+    "junos-es": [
+      "23.1",
+      "23.4",
+      "25.4"
+    ],
+    "junos-evo": [
+      "23.1",
+      "23.4",
+      "25.4"
+    ]
+  },
+  "notes": 3,
+  "source": {
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "repo": "Juniper/yang"
+  }
+}

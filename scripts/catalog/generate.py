@@ -309,8 +309,9 @@ def main(argv=None):
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for job, data, missing in pool.map(run_pyang, jobs):
             if job.overlay:
-                if data is None:
-                    fatal.append(f"{job.train} junos {job.kind} (fills junos-ex): {missing[0][1]}")
+                # A module lost from the overlay would read as removed from EX, so any loss is fatal.
+                if data is None or missing:
+                    fatal.append(f"{job.train} junos {job.kind} (fills junos-ex): {missing[0][0]}: {missing[0][1]}")
                 else:
                     overlays[(job.kind, job.train)] = data[KINDS[job.kind]]
                 continue
