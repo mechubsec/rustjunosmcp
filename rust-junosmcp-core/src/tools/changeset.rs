@@ -2851,6 +2851,7 @@ mod tests {
                 // preview digest into the approval; a fixture that claimed v5
                 // while setting `preview: None` would misrepresent itself.
                 digest_version: 4,
+                plan_digest: None,
                 waived: waived.then(|| WaiverRecord {
                     kind: WaiverKind::LabMode,
                     reason: "lab-mode".to_owned(),

@@ -8,6 +8,7 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Changed
 
+- Bump mecmcp to 0.38.0 (crates, CI and release workflow pins; metrics 0.25 and metrics-exporter-prometheus 0.19 to match mecmcp-transport). `ApprovalRecord` gains `plan_digest`; no change needed here. The approval state schema becomes 10 only on the first plan-bound approval.
 - Catalog `junos-ex` data from 24.2 on is complete again: Juniper publishes EX as a
   delta over the `junos` family from 24.2 (config 6 of 33 modules, fewer RPCs), so the
   generator now fills those trains from `junos` entries EX already had in 23.4. Ex
