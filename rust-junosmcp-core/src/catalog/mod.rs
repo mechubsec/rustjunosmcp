@@ -209,6 +209,9 @@ struct RpcVariant {
     input: Vec<RpcInput>,
     output: usize,
     note: Option<Text>,
+    /// Juniper's documentation page for the RPC's CLI command.
+    #[serde(default)]
+    doc_url: Option<Text>,
 }
 
 /// A Configuration path's definition over a run of trains.
@@ -232,6 +235,9 @@ pub struct ConfigEntry {
     /// Generator guidance, such as the root-mirror note on `logical-systems`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<Text>,
+    /// Juniper's documentation page for the statement, from the note's reference link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc_url: Option<Text>,
 }
 
 /// A module the generator could not read for one train, so that train's data
@@ -591,6 +597,23 @@ mod tests {
             })
             .sum::<usize>();
         assert_eq!(manifest.notes, notes);
+    }
+
+    #[test]
+    fn hits_carry_the_doc_url_lifted_from_notes() {
+        let catalog = Catalog::embedded();
+        let train = Train {
+            major: 25,
+            minor: 4,
+        };
+        let res = catalog.resolve_rpc(Family::JunosEs, train, None);
+        let hit = catalog.rpc(&res, "get-alg-status").unwrap();
+        let url = hit.doc_url.as_deref().unwrap();
+        assert!(url.ends_with("/show-security-alg-status.html"), "{url}");
+        assert_eq!(serde_json::to_value(&hit).unwrap()["doc_url"], url);
+        let res = catalog.resolve_config(Family::JunosEs, train, None);
+        let hits = catalog.lookup_config(&res, "security policies", 1);
+        assert!(hits[0].entry.doc_url.is_some(), "{:?}", hits[0]);
     }
 
     use super::*;

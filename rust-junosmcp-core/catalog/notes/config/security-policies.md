@@ -10,3 +10,7 @@
 ## Version gotchas
 
 - SRX on Junos OS Evolved (SRX440): Juniper publishes no SRX EVO YANG; the server answers from junos-es.
+
+## Reference
+
+https://www.juniper.net/documentation/us/en/software/junos/security-policies/topics/ref/statement/security-edit-policies.html

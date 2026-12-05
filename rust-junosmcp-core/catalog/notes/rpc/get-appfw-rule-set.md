@@ -9,3 +9,7 @@
 ## Version gotchas
 
 - Fails with `missing mandatory argument: <rule-set-name> or 'all'` unless `rule-set-name` or `all` is passed (all five lab SRXs, lab-verified 2026-11-30).
+
+## Reference
+
+https://www.juniper.net/documentation/us/en/software/junos/cli-reference/topics/ref/command/show-security-application-firewall-rule-set.html

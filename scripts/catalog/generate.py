@@ -1,6 +1,6 @@
 """Generate the embedded Junos API catalog (rpc-<family>.json.gz, config-<family>.json.gz) from a Juniper/yang checkout.
 
-Usage: generate.py <yang-checkout> <out-dir> [--notes DIR] [--commit SHA] [--jobs N] [--manifest-only]
+Usage: generate.py <yang-checkout> <out-dir> [--notes DIR] [--commit SHA] [--jobs N] [--manifest-only] [--refresh-notes]
 Run with: uv run --with pyang==2.6.1 --with 'setuptools<81' python scripts/catalog/generate.py ...
 
 Handles the three Juniper/yang layouts:
@@ -167,17 +167,31 @@ COLLAPSED_NOTES = {
 }
 
 
+DOC_URL_RE = re.compile(r"https://www\.juniper\.net/documentation/[^\s)>\]]+")
+
+
 def attach_notes(entries, notes_dir, kind):
     """Add `note` to every variant of an entry: the collapse note for logical-systems/tenants (config),
-    then notes/<kind>/<name>.md (spaces as dashes), joined by a blank line."""
+    then notes/<kind>/<name>.md (spaces as dashes), joined by a blank line. The first Juniper documentation
+    link in a note file becomes `doc_url`. Warns on stderr for a note file without one."""
     for name, variants in entries.items():
         parts = [COLLAPSED_NOTES[name]] if kind == "config" and name in COLLAPSED_NOTES else []
         note_file = notes_dir / kind / f"{name.replace(' ', '-')}.md" if notes_dir else None
+        doc_url = None
         if note_file and note_file.is_file():
-            parts.append(note_file.read_text().strip())
-        if parts:
-            for variant in variants:
+            text = note_file.read_text().strip()
+            parts.append(text)
+            link = DOC_URL_RE.search(text)
+            doc_url = link.group(0).rstrip(".,") if link else None
+            if not doc_url:
+                print(f"warning: note {note_file} has no Juniper documentation link", file=sys.stderr)
+        for variant in variants:
+            variant.pop("note", None)
+            variant.pop("doc_url", None)
+            if parts:
                 variant["note"] = "\n\n".join(parts)
+            if doc_url:
+                variant["doc_url"] = doc_url
 
 
 def check_notes_match_entries(notes_dir, names_by_kind):
@@ -222,6 +236,16 @@ def write_manifest(out_dir, notes_dir):
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
 
+def refresh_notes(out_dir, notes_dir):
+    """Re-attach notes and doc_url to the data already in out_dir, without a Juniper/yang checkout."""
+    for path in sorted(out_dir.glob("*-junos-*.json.gz")):
+        stem = path.name.split("-", 1)[0]
+        document = json.loads(gzip.decompress(path.read_bytes()))
+        for entries in document["families"].values():
+            attach_notes(entries, notes_dir, stem)
+        write_catalog(out_dir, path.name.removesuffix(".json.gz"), document)
+
+
 def _train_key(train):
     major, minor = train.split(".")
     return int(major), int(minor)
@@ -245,11 +269,15 @@ def main(argv=None):
     parser.add_argument("--notes", type=pathlib.Path)
     parser.add_argument("--commit", help="Juniper/yang commit (default: git HEAD of checkout)")
     parser.add_argument("--manifest-only", action="store_true", help="only rewrite manifest.json from out_dir's data")
+    parser.add_argument("--refresh-notes", action="store_true", help="only re-attach --notes to out_dir's data")
     parser.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
     args = parser.parse_args(argv)
 
     if args.manifest_only:
         write_manifest(args.out_dir, args.notes)
+        return None
+    if args.refresh_notes:
+        refresh_notes(args.out_dir, args.notes)
         return None
     commit = _source_commit(parser, args.commit, args.checkout)
     jobs = list(discover(args.checkout))
