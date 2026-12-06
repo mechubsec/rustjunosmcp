@@ -32,7 +32,7 @@ jobs:
       # them itself -- see mecmcp's docs/RELEASE-WORKFLOWS.md.
       id-token: write
     # Pinned to mecmcp main after #440 merged (squash). Repin to a mecmcp tag once one is cut.
-    uses: mechubsec/mecmcp/.github/workflows/reusable-release-image.yml@e975f81e77d701672ac6bfd6f8c513feb076b73b # v0.38.2
+    uses: mechubsec/mecmcp/.github/workflows/reusable-release-image.yml@8427331ce5d9d88246c7e80b2847677f8903cdf2 # v0.38.3
     with:
       # GHCR requires a lowercase image path; github.repository is already lowercase.
       image: ghcr.io/${{ github.repository }}
@@ -67,7 +67,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: mechubsec/mecmcp/.github/workflows/reusable-registry-publish.yml@e975f81e77d701672ac6bfd6f8c513feb076b73b # v0.38.2
+    uses: mechubsec/mecmcp/.github/workflows/reusable-registry-publish.yml@8427331ce5d9d88246c7e80b2847677f8903cdf2 # v0.38.3
     with:
       version: ${{ needs.tag-version.outputs.version }}
       oci-image: ghcr.io/${{ github.repository }}:${{ needs.tag-version.outputs.version }}
