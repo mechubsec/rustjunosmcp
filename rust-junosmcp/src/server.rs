@@ -4414,10 +4414,10 @@ mod redact_last_mile_tests {
     }
 
     /// XML text nodes (`<output>` CLI text) keep #579 counters and keywords;
-    /// a session-named element outside the preserved keywords
-    /// (`session-init`, `session-close`, `limit-session`) is still masked.
+    /// a session-named counter element keeps its number (mecmcp#681), while a
+    /// session secret form (`session-token`) is still masked.
     #[test]
-    fn redact_body_xml_text_keeps_counters_but_session_named_elements_stay_masked() {
+    fn redact_body_xml_text_keeps_counters_but_session_secret_elements_stay_masked() {
         let text = redact_body(
             "<rpc-reply><output>Valid sessions: 12\nthen log session-init</output></rpc-reply>",
         );
@@ -4427,8 +4427,13 @@ mod redact_last_mile_tests {
         );
         let element = redact_body("<rpc-reply><valid-sessions>12</valid-sessions></rpc-reply>");
         assert!(
-            element.contains("<valid-sessions>[REDACTED]</valid-sessions>"),
-            "session element not masked: {element}"
+            element.contains("<valid-sessions>12</valid-sessions>"),
+            "session counter masked: {element}"
+        );
+        let token_element = redact_body("<rpc-reply><session-token>12</session-token></rpc-reply>");
+        assert!(
+            token_element.contains("<session-token>[REDACTED]</session-token>"),
+            "session-token element not masked"
         );
     }
 
