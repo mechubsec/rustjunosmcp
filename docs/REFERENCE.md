@@ -1442,7 +1442,7 @@ A tool scope is either the literal `*` or an explicit list of tool names. The
 two cannot be mixed — `--tools '*',transfer_file` is rejected.
 
 **A wildcard tool scope does not confer write tools** (v0.10.0+). `"tools":
-["*"]` reaches every read-only tool but none of these 15 write-capable tools:
+["*"]` reaches every read-only tool but none of these 17 write-capable tools:
 
 | Write tool | |
 |---|---|
@@ -1453,7 +1453,14 @@ two cannot be mixed — `--tools '*',transfer_file` is rejected.
 | `manage_appid_signature_package` | `manage_idp_security_package` |
 | `reload_devices` | `render_and_apply_j2_template` |
 | `rollback_config` | `transfer_file` |
-| `upgrade_junos` | |
+| `upgrade_junos` | `fetch_file` |
+| `collect_jtac_support_bundle` | |
+
+`fetch_file` and `collect_jtac_support_bundle` joined the list in v3.1.0
+(**breaking**: a token with `"tools": ["*"]` that calls either one is refused
+until you name it; see the changelog). That also covers
+`collect_jtac_support_bundle` with `redact=false`: only a token that names the
+tool can ask for an unredacted bundle.
 
 Granting write authority is always an explicit, named decision: a token that
 needs `load_and_commit_config` must list it, alongside every other tool it
@@ -1480,7 +1487,7 @@ Direct calls to all 40 concrete tools remain supported.
 
 `tools/list` advertises only what the caller's token can invoke, so the list an
 agent sees matches what it can actually call. A wildcard token is shown the
-read-only tools and not the 15 write-capable tools; a token scoped to nothing is shown
+read-only tools and not the 17 write-capable tools; a token scoped to nothing is shown
 an empty list.
 
 > **Cached lists go stale.** A client that fetched `tools/list` before you

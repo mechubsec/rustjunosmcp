@@ -1559,6 +1559,68 @@ mod scope_tests {
         }
     }
 
+    /// `redact=false` writes unredacted device data into the bundle, so it is
+    /// only reachable by a token that names `collect_jtac_support_bundle`.
+    /// A wildcard scope is refused before the device is opened.
+    #[tokio::test]
+    async fn unredacted_support_bundle_is_refused_for_wildcard_scope() {
+        let handler = make_handler(true);
+        let mut ctx = CallerCtx {
+            oidc_subject: None,
+            verified_approver: None,
+            verified_proposer: None,
+            oauth: None,
+            token_name: "wild".into(),
+            token_created_at: None,
+            token_expires_at: None,
+            client_name: None,
+            model_id: None,
+            session_id: None,
+            devices: ScopeSet::Wildcard,
+            tools: ScopeSet::Wildcard,
+            grant: None,
+            provider: None,
+            provider_tier: None,
+            on_behalf_of: None,
+            actor_type: Default::default(),
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let args = || -> rust_junosmcp_srx_core::SupportBundleArgs {
+            serde_json::from_value(
+                serde_json::json!({"router": "srx-01", "problem_type": "generic", "redact": false}),
+            )
+            .unwrap()
+        };
+        let denied = |ctx: &CallerCtx| {
+            let (mut parts, ()) = http::Request::new(()).into_parts();
+            parts.extensions.insert(ctx.clone());
+            let mut extensions = Extensions::new();
+            extensions.insert(parts);
+            extensions
+        };
+
+        let result = handler
+            .collect_jtac_support_bundle(Parameters(args()), denied(&ctx))
+            .await
+            .unwrap();
+        assert_eq!(result.is_error, Some(true));
+        let text = format!("{:?}", result.content);
+        assert!(text.contains("collect_jtac_support_bundle"), "{text}");
+
+        // An explicit grant passes the scope check and fails later, on the
+        // unknown router, not on scope.
+        ctx.tools = ScopeSet::Allowlist(vec!["collect_jtac_support_bundle".into()]);
+        let result = handler
+            .collect_jtac_support_bundle(Parameters(args()), denied(&ctx))
+            .await
+            .unwrap();
+        let text = format!("{:?}", result.content);
+        assert!(
+            !text.contains("not in scope") && !text.contains("tool_scope"),
+            "{text}"
+        );
+    }
+
     #[test]
     fn destructive_confirmation_is_checked_before_device_open() {
         let handler = make_handler(true);

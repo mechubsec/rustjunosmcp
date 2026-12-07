@@ -153,11 +153,13 @@ pub const WRITE_TOOLS: &[&str] = &[
     "add_device",
     "apply_junos_change_set",
     "approve_junos_change_set",
+    "collect_jtac_support_bundle",
     "confirm_commit",
     "confirm_junos_change_set",
     "create_junos_change_set",
     "discard_candidate",
     "execute",
+    "fetch_file",
     "load_and_commit_config",
     "manage_appid_signature_package",
     "manage_idp_security_package",
@@ -269,6 +271,19 @@ mod write_tool_registry_tests {
             "get_junos_candidate_fingerprint",
         ] {
             assert!(!WRITE_TOOLS.contains(&tool), "{tool} only reads");
+        }
+    }
+
+    /// File egress tools move device data (configs, logs, support bundles) to
+    /// the host, so a wildcard tool scope must not confer them (v3.1.0).
+    /// `collect_jtac_support_bundle` with `redact=false` is covered by the
+    /// same rule: it can only be called by a token that names the tool.
+    #[test]
+    fn file_egress_tools_need_an_explicit_grant() {
+        for tool in ["fetch_file", "collect_jtac_support_bundle", "transfer_file"] {
+            assert!(WRITE_TOOLS.contains(&tool), "{tool} must be a write tool");
+            assert!(!ScopeSet::Wildcard.allows_tool(tool, WRITE_TOOLS));
+            assert!(ScopeSet::Allowlist(vec![tool.to_string()]).allows_tool(tool, WRITE_TOOLS));
         }
     }
 
