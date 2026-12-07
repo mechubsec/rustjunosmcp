@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- A NETCONF connect that fails with "No route to host", "Network is unreachable" or "Connection refused" now fails on the first attempt instead of retrying three times with backoff, and no longer logs a `transient error; retrying` warning per attempt (the error still reaches the caller and the audit record). A device that fails this way is answered from the cached error for 60 seconds without touching the network (debug log only); a successful connect or an inventory change to the device's address clears it. Other transient errors (reset, closed channel, timeout) retry as before.
+
 ## [3.0.3] - 2026-12-06
 
 Patch release: bump mecmcp to 0.38.4 so `show security flow session | display xml` and other `session`-named XML are no longer masked by the redactor (mecmcp#681).

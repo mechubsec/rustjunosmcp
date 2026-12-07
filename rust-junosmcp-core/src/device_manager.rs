@@ -51,6 +51,38 @@ fn backoff_delay(base: Duration, attempt: u32) -> Duration {
     base.saturating_mul(factor).min(RETRY_BACKOFF_CAP)
 }
 
+/// How long a device that just failed to connect with an unreachable-class error
+/// is answered from the cached failure without touching the network. Short, so
+/// a device that is powered back on is reachable again within a minute.
+const UNREACHABLE_COOLDOWN: Duration = Duration::from_secs(60);
+
+/// A recent fast-failed connect, kept per device name (bounded by inventory).
+struct UnreachableEntry {
+    /// The `(ip, port)` that failed; a reload that retargets the device bypasses it.
+    endpoint: Endpoint,
+    failed_at: Instant,
+    /// The transport error text, replayed to callers during the cooldown.
+    detail: String,
+}
+
+/// The transport detail if `err` is a connect failure that cannot succeed on a
+/// quick retry: no route to host, network unreachable or connection refused.
+/// Typed (`TransportError::Connect`) so a mid-session failure never matches.
+fn unreachable_detail(err: &JmcpError) -> Option<String> {
+    let Some(rustnetconf::error::TransportError::Connect(detail)) = err.netconf_transport() else {
+        return None;
+    };
+    let lower = detail.to_ascii_lowercase();
+    [
+        "no route to host",
+        "network is unreachable",
+        "connection refused",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+    .then(|| detail.clone())
+}
+
 // ── Transient-error classification ──────────────────────────────────────
 
 /// Classify whether an error string indicates a transient/stale condition
@@ -101,7 +133,11 @@ where
         attempt += 1;
         match op(attempt).await {
             Ok(value) => return Ok(value),
-            Err(err) if attempt < max_attempts && error_is_transient(&err.to_string()) => {
+            Err(err)
+                if attempt < max_attempts
+                    && error_is_transient(&err.to_string())
+                    && unreachable_detail(&err).is_none() =>
+            {
                 tracing::warn!(
                     attempt,
                     max_attempts,
@@ -653,6 +689,8 @@ pub struct DeviceManager {
     /// (`main.rs`) override via [`Self::with_host_key_policy`].
     host_key_policy: HostKeyVerification,
     pool: Arc<SessionPool>,
+    /// Negative cache of devices that just failed to connect as unreachable.
+    unreachable: Arc<std::sync::Mutex<HashMap<String, UnreachableEntry>>>,
 }
 
 impl DeviceManager {
@@ -685,6 +723,7 @@ impl DeviceManager {
             allow_password_auth_add,
             host_key_policy: HostKeyVerification::AcceptAll,
             pool: SessionPool::new(),
+            unreachable: Arc::default(),
         }
     }
 
@@ -873,12 +912,19 @@ impl DeviceManager {
         let endpoint = (entry.ip.clone(), entry.port);
         let policy = self.host_key_policy.clone();
 
+        if let Some(cached) = self.cached_unreachable(router_name, &endpoint) {
+            tracing::debug!(router = %router_name, "unreachable cooldown active; not connecting");
+            return Err(cached);
+        }
+
         // Retry the fresh connect on transient transport errors (issue #83):
         // a reboot/transport flap can make an `open()` land mid-blip with
         // "No route to host" / "connection refused" even though the device is
         // coming back. Genuine errors (auth, ssh_config, host-key) are
-        // non-transient and fail fast on the first attempt.
-        let dev = retry_transient(CONNECT_MAX_ATTEMPTS, CONNECT_RETRY_BACKOFF, |_attempt| {
+        // non-transient and fail fast on the first attempt, and so do
+        // unreachable-class errors (see `unreachable_detail`): a powered-off
+        // device stays down for far longer than the backoff.
+        let connected = retry_transient(CONNECT_MAX_ATTEMPTS, CONNECT_RETRY_BACKOFF, |_attempt| {
             let entry = entry.clone();
             let policy = policy.clone();
             async move {
@@ -940,7 +986,30 @@ impl DeviceManager {
                 Ok(builder.open().await?)
             }
         })
-        .await?;
+        .await;
+        let dev = match connected {
+            Ok(dev) => {
+                self.unreachable_lock().remove(router_name);
+                dev
+            }
+            Err(err) => {
+                if let Some(detail) = unreachable_detail(&err) {
+                    // Debug, not warn: the failure is returned to the caller and
+                    // audited, and a stopped device polled on a timer would
+                    // otherwise warn on every poll.
+                    tracing::debug!(router = %router_name, error = %err, "unreachable; not retrying");
+                    self.unreachable_lock().insert(
+                        router_name.to_string(),
+                        UnreachableEntry {
+                            endpoint: endpoint.clone(),
+                            failed_at: Instant::now(),
+                            detail,
+                        },
+                    );
+                }
+                return Err(err);
+            }
+        };
 
         Ok(PooledDevice {
             dev: Some(dev),
@@ -950,6 +1019,29 @@ impl DeviceManager {
             pool: self.pool.clone(),
             reuse_allowed: true,
         })
+    }
+
+    fn unreachable_lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, UnreachableEntry>> {
+        self.unreachable.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The replayed connect failure while `router` is inside its unreachable
+    /// cooldown for this same `endpoint`, as the same typed transport error.
+    fn cached_unreachable(&self, router: &str, endpoint: &Endpoint) -> Option<JmcpError> {
+        let mut cache = self.unreachable_lock();
+        let entry = cache.get(router)?;
+        let elapsed = entry.failed_at.elapsed();
+        if entry.endpoint != *endpoint || elapsed >= UNREACHABLE_COOLDOWN {
+            cache.remove(router);
+            return None;
+        }
+        let retry_in = (UNREACHABLE_COOLDOWN - elapsed).as_secs() + 1;
+        let detail = format!(
+            "{} (unreachable; cached, retry in {retry_in}s)",
+            entry.detail
+        );
+        let transport = rustnetconf::error::TransportError::Connect(detail);
+        Some(rustez::RustEzError::Netconf(transport.into()).into())
     }
 
     /// The current inventory entry for `router`, provided it still describes the
@@ -1368,5 +1460,37 @@ mod tests {
             dm.entry_for_session("r1", &session),
             Err(JmcpError::UnknownRouter(_))
         ));
+    }
+
+    // ── unreachable fast-fail and cooldown ──────────────────────────────
+
+    #[tokio::test]
+    async fn a_refused_connect_fails_fast_then_replays_from_cache() {
+        // Nothing listens on port 1 of loopback: connect is refused at once.
+        let manager = DeviceManager::new(build_inventory(&format!(
+            r#"{{"dead":{{"ip":"127.0.0.1","port":1,{PW}}}}}"#
+        )));
+        let started = Instant::now();
+        let first = manager.open("dead").await.err().unwrap();
+        // A retry would sleep 3s + 6s of backoff.
+        assert!(started.elapsed() < Duration::from_secs(1), "retried");
+        assert!(!first.to_string().contains("cached"), "{first}");
+        assert!(unreachable_detail(&first).is_some());
+
+        let second = manager.open("dead").await.err().unwrap();
+        assert!(second.to_string().contains("cached"), "{second}");
+        assert!(
+            unreachable_detail(&second).is_some(),
+            "stays a typed connect error"
+        );
+
+        // Past the cooldown the network is tried again.
+        manager
+            .unreachable_lock()
+            .get_mut("dead")
+            .unwrap()
+            .failed_at -= UNREACHABLE_COOLDOWN;
+        let third = manager.open("dead").await.err().unwrap();
+        assert!(!third.to_string().contains("cached"), "{third}");
     }
 }
