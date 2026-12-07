@@ -6,6 +6,14 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.0.4] - 2026-12-07
+
+Patch release: unreachable devices fail fast and no longer flood the log, and serde_json 1.0.157 closes RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
+### Security
+
+- serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
+
 ### Changed
 
 - A NETCONF connect that fails with "No route to host", "Network is unreachable" or "Connection refused" now fails on the first attempt instead of retrying three times with backoff, and no longer logs a `transient error; retrying` warning per attempt (the error still reaches the caller and the audit record). A device that fails this way is answered from the cached error for 60 seconds without touching the network (debug log only); a successful connect or an inventory change to the device's address clears it. Other transient errors (reset, closed channel, timeout) retry as before.
