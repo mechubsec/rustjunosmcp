@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-07
+
+Minor release: file egress tools now need an explicit tool grant (**breaking** for wildcard tokens, see below).
+
 ### Changed
 
 - **BREAKING:** `fetch_file` and `collect_jtac_support_bundle` join `WRITE_TOOLS`, so a wildcard tool scope (`"tools": ["*"]`) no longer grants them (`transfer_file` was already listed). Operators must name each tool a token calls, for example with `rust-junosmcp token set-scope --name <token> --tools ...,fetch_file,collect_jtac_support_bundle`, before upgrading. Tokens with an explicit list are unaffected. `tools/list` stops advertising both tools to wildcard tokens. This also means `collect_jtac_support_bundle` with `redact=false` can only be called by a token that names the tool.

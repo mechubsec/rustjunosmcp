@@ -1,6 +1,6 @@
 [package]
 name        = "rust-junosmcp-core"
-version     = "3.0.4"
+version     = "3.1.0"
 edition.workspace     = true
 license.workspace     = true
 repository.workspace  = true
@@ -41,8 +41,8 @@ http         = { workspace = true }
 http-body    = { workspace = true }
 http-body-util = { workspace = true }
 rmcp         = { version = "3", features = ["server", "transport-streamable-http-server"] }
-junos-catalog = { version = "3.0.4", path = "../junos-catalog", features = ["schemars"] }
-rust-junosmcp-auth = { version = "3.0.4", path = "../rust-junosmcp-auth" }
+junos-catalog = { version = "3.1.0", path = "../junos-catalog", features = ["schemars"] }
+rust-junosmcp-auth = { version = "3.1.0", path = "../rust-junosmcp-auth" }
 mecmcp-auth = { workspace = true }
 mecmcp-transport = { workspace = true }
 mecmcp-policy = { workspace = true }
@@ -66,7 +66,7 @@ rustnetconf  = { workspace = true }
 mecmcp-changeset = { workspace = true, features = ["test-util"] }
 tower        = { workspace = true }
 mecmcp-audit = { workspace = true }
-junos-catalog = { version = "3.0.4", path = "../junos-catalog", features = ["test-support"] }
+junos-catalog = { version = "3.1.0", path = "../junos-catalog", features = ["test-support"] }
 uuid         = "1"
 # Test-only fixture SSH server for tests/ssh_host_key_fixture.rs (MEC-44):
 # proves `SshHostKeyMode::AcceptNew` refuses a changed host key end-to-end,
