@@ -6,6 +6,12 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING:** `fetch_file` and `collect_jtac_support_bundle` join `WRITE_TOOLS`, so a wildcard tool scope (`"tools": ["*"]`) no longer grants them (`transfer_file` was already listed). Operators must name each tool a token calls, for example with `rust-junosmcp token set-scope --name <token> --tools ...,fetch_file,collect_jtac_support_bundle`, before upgrading. Tokens with an explicit list are unaffected. `tools/list` stops advertising both tools to wildcard tokens. This also means `collect_jtac_support_bundle` with `redact=false` can only be called by a token that names the tool.
+- `transfer_file` is deliberately not placed behind `--allow-direct-commit`: it commits and reboots nothing, and the gate would leave a two-person deployment with no way to stage an image. `upgrade_junos` with `confirm=true` stays gated.
+- THREAT-MODEL J1 and J10 updated; the J10 wildcard residual is closed.
+
 ## [3.0.4] - 2026-12-07
 
 Patch release: unreachable devices fail fast and no longer flood the log, and serde_json 1.0.157 closes RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
