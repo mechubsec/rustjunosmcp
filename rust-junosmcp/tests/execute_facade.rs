@@ -194,7 +194,9 @@ fn routes_connection_error(operation: &str, args: Value) {
             .pointer("/error/message")
             .and_then(Value::as_str)
             .unwrap_or_else(|| error_text(&direct["result"]));
-        assert_eq!(text, direct_text);
+        // The second connect is answered from the unreachable cooldown, which
+        // only appends a note to the same transport error.
+        assert!(direct_text.starts_with(text), "{text} / {direct_text}");
     });
 }
 
