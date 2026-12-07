@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.0.3] - 2026-12-06
+
+Patch release: bump mecmcp to 0.38.4 so `show security flow session | display xml` and other `session`-named XML are no longer masked by the redactor (mecmcp#681).
+
 ### Changed
 
 - Bump mecmcp to 0.38.4 (crates, CI and release workflow pins). `show security flow session | display xml` and other `session`-named XML are no longer masked by the redactor; session secret forms stay masked (mecmcp#681).
