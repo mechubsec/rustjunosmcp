@@ -10,8 +10,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates clang cmake git pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-COPY . /src
+# Build as an unprivileged user; it owns the toolchain dirs so rustup and cargo can write.
+RUN useradd --create-home --uid 10001 builder \
+    && chown -R builder /usr/local/cargo /usr/local/rustup
+COPY --chown=builder . /src
 WORKDIR /src
+USER builder
+
+# Build-only image that runs to completion; there is no service to probe.
+HEALTHCHECK NONE
 
 ARG CARGO_BUILD_JOBS=4
 
