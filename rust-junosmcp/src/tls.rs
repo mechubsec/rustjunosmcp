@@ -27,6 +27,8 @@ fn ensure_default_provider() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
         // The Err arm just means another caller raced us; that's fine.
+        // rustls 0.23.48 deprecates ring provider; aws-lc-rs switch tracked in #760
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
@@ -37,6 +39,7 @@ fn ensure_default_provider() {
 /// provider. The loader enforces strict security checks — see module docs.
 pub fn load(cert: &Path, key: &Path) -> Result<Arc<rustls::ServerConfig>> {
     ensure_default_provider();
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     mecmcp_transport::tls::load(cert, key, provider)
         .map_err(|e| anyhow::anyhow!("{e}"))

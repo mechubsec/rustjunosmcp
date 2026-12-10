@@ -231,6 +231,8 @@ fn evidence_transports(
     std::sync::Arc<mecmcp_transport::evidence_transport::EvidenceHttpTransport>,
     &'static str,
 )> {
+    // rustls 0.23.48 deprecates ring provider; aws-lc-rs switch tracked in #760
+    #[allow(deprecated)]
     let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
     let transport_for = |ca_file: Option<&Path>, what: &str| -> Result<_> {
         Ok(std::sync::Arc::new(
@@ -388,6 +390,7 @@ async fn main() -> Result<()> {
     // in this binary (TLS serving) builds and passes its own provider
     // explicitly rather than relying on the global default, so this cannot
     // conflict with it.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     if let Some(key_path) = args.audit_hmac_key_file.as_deref() {
@@ -1533,6 +1536,7 @@ mod evidence_pipeline_tests {
     /// the outbox is empty, so nothing is delivered and nothing is dialled.
     #[test]
     fn forward_only_pipeline_starts_and_shuts_down() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let dir = tempfile::tempdir().unwrap();
         let mut args = forward_only(Some("junos-lab"));
@@ -1541,6 +1545,7 @@ mod evidence_pipeline_tests {
         args.audit_forward_outbox = Some(dir.path().join("outbox"));
         args.audit_forward_ledger = Some(dir.path().join("ledger"));
         let config = args.into_pipeline_config().unwrap().unwrap();
+        #[allow(deprecated)]
         let transport = std::sync::Arc::new(
             mecmcp_transport::evidence_transport::EvidenceHttpTransport::new(
                 None,
@@ -1558,6 +1563,7 @@ mod evidence_pipeline_tests {
     #[test]
     fn ssdf_only_ignores_an_unused_forward_ca_file() {
         use std::os::unix::fs::PermissionsExt;
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let dir = tempfile::tempdir().unwrap();
         let password = dir.path().join("pw");

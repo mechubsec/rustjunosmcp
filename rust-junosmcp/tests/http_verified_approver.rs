@@ -140,6 +140,8 @@ async fn rig(setup: Setup) -> Rig {
 
 /// `replay_store` is the durable `jti` store, as `--approver-replay-store` sets it.
 async fn rig_with_store(setup: Setup, replay_store: Option<&std::path::Path>) -> Rig {
+    // rustls 0.23.48 deprecates ring provider; aws-lc-rs switch tracked in #760
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let dir = tempfile::tempdir().unwrap();
     let key = generate_key();
