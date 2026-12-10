@@ -119,6 +119,8 @@ fn tls_agent(cert: &Path) -> ureq::Agent {
     for certificate in CertificateDer::pem_slice_iter(&pem) {
         roots.add(certificate.unwrap()).unwrap();
     }
+    // rustls 0.23.48 deprecates ring provider; aws-lc-rs switch tracked in #760
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let config = rustls::ClientConfig::builder()
         .with_root_certificates(roots)
