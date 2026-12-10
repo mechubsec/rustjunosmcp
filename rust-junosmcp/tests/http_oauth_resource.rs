@@ -106,6 +106,8 @@ async fn start(oauth_on: bool, port: u16) -> (String, String, CancellationToken)
     };
 
     // mecmcp-http's key source needs a process-wide provider (main installs it).
+    // rustls 0.23.48 deprecates ring provider; aws-lc-rs switch tracked in #760
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let shutdown = CancellationToken::new();
     let plan = rust_junosmcp::http_transport::build_http_router(
@@ -210,6 +212,7 @@ async fn oauth_off_serves_no_metadata_route() {
 /// refusal itself (`token_lifetime_exceeded`) is covered by mecmcp's own tests.
 #[test]
 fn oauth_max_token_lifetime_reaches_the_resource_config() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let dir = tempfile::tempdir().unwrap();
     let map = dir.path().join("scopes.json");
@@ -268,6 +271,7 @@ impl KeySource for FixtureSource {
 /// grants only the matching inventory devices. The JWKS is an in-memory fixture.
 #[tokio::test]
 async fn device_selectors_grant_only_matching_inventory_devices() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let dir = tempfile::tempdir().unwrap();
     let pw = r#""username":"a","auth":{"type":"password","password":"x"}"#;

@@ -110,6 +110,8 @@ fn build_tls_agent(cert_pem_path: &Path) -> ureq::Agent {
         roots.add(cert.unwrap()).unwrap();
     }
     // Ensure a default crypto provider is installed in the test process too.
+    // rustls 0.23.48 deprecates ring provider; aws-lc-rs switch tracked in #760
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let cfg = rustls::ClientConfig::builder()
         .with_root_certificates(roots)
