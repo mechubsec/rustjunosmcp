@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Documentation
+
+- README: `Install with your agent` prompt and `guides/agent-install.md` (verified, user-approved install steps for an AI agent). The README no longer pins a stale version (it said 2.7.5); the Docker and LXC examples take `version=X.Y.Z` for the release being installed.
+
 ## [3.1.1] - 2026-12-11
 
 Patch release: dependency and CI fixes only, no behavior change.

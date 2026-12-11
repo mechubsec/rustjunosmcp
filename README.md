@@ -19,8 +19,9 @@ default), with per-token device and tool scopes, audit logging, and change
 control for configuration writes. It reads the same `devices.json` inventory as
 [Juniper/junos-mcp-server](https://github.com/Juniper/junos-mcp-server).
 
-The server runs on Linux only, in an LXC container or in Docker. The current
-version is 2.7.5. It is stable: see [Stability](docs/REFERENCE.md#stability)
+The server runs on Linux only, in an LXC container or in Docker. The latest
+release is on the [Releases page](https://github.com/mechubsec/rustjunosmcp/releases/latest).
+It is stable: see [Stability](docs/REFERENCE.md#stability)
 for what that covers.
 
 ## 1. Install
@@ -38,6 +39,19 @@ bearer-token authentication. You need the same things either way:
 - Mode `0600` on `devices.json`, the key and `tokens.json`; the server refuses
   to start otherwise.
 
+### Install with your agent
+
+Paste this into Claude Code, Codex, Hermes or another coding agent. It follows
+[guides/agent-install.md](guides/agent-install.md) from the latest release tag,
+verifies the release, and asks before it runs anything:
+
+```text
+Install rust-junosmcp from https://github.com/mechubsec/rustjunosmcp by following guides/agent-install.md in its latest release tag. Verify the release before installing, ask me where to run it, which Junos devices it can reach and what access it gets, and show me every command before you run it.
+```
+
+The agent never needs a secret in chat: you write the inventory, key and token
+files yourself.
+
 ### Docker
 
 Prebuilt images are public and need no login:
@@ -54,14 +68,16 @@ this image, so stop if the check fails. Pin the image by digest, so the bytes yo
 verify are the bytes you run. A later release needs its own version and digest.
 
 ```bash
-image=ghcr.io/mechubsec/rustjunosmcp:2.7.5@sha256:f695d06fc3508bcde23393dd0d4269e1c8c57307d4567372cdb6d22bcbee887e
+version=X.Y.Z   # the release you are installing, without the v
+digest=$(docker buildx imagetools inspect "ghcr.io/mechubsec/rustjunosmcp:$version" | awk '/^Digest:/{print $2}')
+image=ghcr.io/mechubsec/rustjunosmcp@$digest
 
 cosign verify \
   --certificate-identity-regexp '^https://github\.com/mechubsec/mecmcp/\.github/workflows/reusable-release-image\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-github-workflow-repository mechubsec/rustjunosmcp \
   --certificate-github-workflow-trigger push \
-  --certificate-github-workflow-ref refs/tags/v2.7.5 \
+  --certificate-github-workflow-ref "refs/tags/v$version" \
   "$image"
 ```
 
@@ -125,7 +141,7 @@ The checksum proves the download is intact. The signature proves it came from
 this project's release workflow. Stop if either check fails.
 
 ```bash
-version=2.7.5
+version=X.Y.Z   # latest release, without the v
 base="https://github.com/mechubsec/rustjunosmcp/releases/download/v${version}"
 tarball="rust-junosmcp_${version}_amd64.tar.gz"
 curl -fLO "$base/$tarball"
