@@ -6,6 +6,19 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-11
+
+Patch release: dependency and CI fixes only, no behavior change.
+
+### Security
+
+- Bump `p521` past RUSTSEC-2026-0662 and rustls to 0.23.48.
+
+### Changed
+
+- Dependency refresh (serde un-yanked version, cargo minor/patch group) and base image bumps (rust, distroless/cc-debian13).
+- CI: `ring` deprecation allowed for the rustls TLS provider, and a libc6 CVE ignore added to `.trivyignore.yaml`.
+
 ## [3.1.0] - 2026-12-07
 
 Minor release: file egress tools now need an explicit tool grant (**breaking** for wildcard tokens, see below).

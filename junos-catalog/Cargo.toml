@@ -1,6 +1,6 @@
 [package]
 name        = "junos-catalog"
-version     = "3.1.0"
+version     = "3.1.1"
 edition.workspace     = true
 # Code is MIT; the embedded data is a transformed extract of Juniper's Apache-2.0
 # YANG models (see catalog/NOTICE and catalog/LICENSE-juniper-yang).
