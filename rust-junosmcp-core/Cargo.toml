@@ -72,5 +72,5 @@ uuid         = "1"
 # proves `SshHostKeyMode::AcceptNew` refuses a changed host key end-to-end,
 # not just that it maps to the right enum variant. Same version rustnetconf
 # depends on; never shipped in the server binary.
-russh        = { version = "0.65.0", default-features = false, features = ["ring"] }
+russh        = { version = "0.65.0", default-features = false, features = ["aws-lc-rs"] }
 zeroize      = "1"

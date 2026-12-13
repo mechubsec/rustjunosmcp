@@ -1,7 +1,7 @@
 //! Hardened TLS loader from mecmcp-transport.
 //!
 //! This is a thin shim over `mecmcp_transport::tls::load` that installs the
-//! `ring` crypto provider and delegates the actual loading. The hardened
+//! `aws-lc-rs` crypto provider and delegates the actual loading. The hardened
 //! loader from mecmcp-transport enforces:
 //! - O_NOFOLLOW (defeats symlink swap attacks)
 //! - mode ≤ 0600 for private keys (refuses world-readable keys)
@@ -20,27 +20,24 @@ use anyhow::{Context, Result};
 use std::path::Path;
 use std::sync::Arc;
 
-/// Idempotently install rustls's `ring` crypto provider as the process default.
+/// Idempotently install rustls's `aws-lc-rs` crypto provider as the process default.
 /// `CryptoProvider::install_default` is a one-shot — calling it twice returns
 /// `Err`, which we ignore (a provider is already installed).
 fn ensure_default_provider() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
         // The Err arm just means another caller raced us; that's fine.
-        // rustls 0.23.48 deprecates ring provider; aws-lc-rs switch tracked in #760
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     });
 }
 
 /// Load TLS cert and key using the hardened loader from mecmcp-transport.
 ///
-/// This delegates to `mecmcp_transport::tls::load` with the `ring` crypto
+/// This delegates to `mecmcp_transport::tls::load` with the `aws-lc-rs` crypto
 /// provider. The loader enforces strict security checks — see module docs.
 pub fn load(cert: &Path, key: &Path) -> Result<Arc<rustls::ServerConfig>> {
     ensure_default_provider();
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     mecmcp_transport::tls::load(cert, key, provider)
         .map_err(|e| anyhow::anyhow!("{e}"))
         .with_context(|| {

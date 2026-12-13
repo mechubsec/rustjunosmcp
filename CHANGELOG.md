@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- TLS crypto provider switched from `ring` to `aws-lc-rs` (rustls `aws_lc_rs`, installed explicitly at startup). TLS now offers the X25519MLKEM768 hybrid post-quantum key exchange by default. `ring` still arrives transitively via `russh`/`rustnetconf` (SSH/NETCONF), not the TLS path. Closes #760.
+
 ### Documentation
 
 - README: `Install with your agent` prompt and `guides/agent-install.md` (verified, user-approved install steps for an AI agent). The README no longer pins a stale version (it said 2.7.5); the Docker and LXC examples take `version=X.Y.Z` for the release being installed.
