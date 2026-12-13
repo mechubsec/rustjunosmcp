@@ -124,7 +124,7 @@ jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"
 pem = "4"
 # Loopback fake NETCONF server (tests/common/fake_netconf.rs); already in the
 # lockfile via rustez, same version.
-russh = { version = "0.65.0", default-features = false, features = ["flate2", "ring"] }
+russh = { version = "0.65.0", default-features = false, features = ["flate2", "aws-lc-rs"] }
 rustez = { workspace = true }
 rustnetconf = { workspace = true }
 mecmcp-audit = { workspace = true, features = ["test-util"] }
@@ -141,7 +141,7 @@ rustls = { workspace = true }
 rustls-pki-types = { workspace = true }
 tower = { workspace = true }
 uuid = { version = "1", features = ["v4"] }
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking"] }
 
 [[test]]
 name = "http_oauth_resource"
