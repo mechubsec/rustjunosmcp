@@ -6,6 +6,19 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-13
+
+Minor release: post-quantum TLS via the aws-lc-rs rustls provider, SSH stack moved to russh 0.66, and an agent install guide.
+
+### Changed
+
+- HTTPS and OIDC now use the aws-lc-rs rustls provider instead of ring, so TLS 1.3 can negotiate the post-quantum hybrid key exchange (#765). The server binary no longer links `ring`; only a dev-only `ureq 2` test client still does.
+- Bump mecmcp to 0.39.0 (russh 0.66 with explicit features incl. `key-rsa`; `transfer_file`/`fetch_file` SCP uses it) and rustnetconf to 0.19.7 (aws-lc-rs, no ring). CI reusable-workflow pins follow mecmcp 0.39.0.
+
+### Added
+
+- `guides/agent-install.md` and an "Install with your agent" prompt in the README (#764).
+
 ### Changed
 
 - TLS crypto provider switched from `ring` to `aws-lc-rs` (rustls `aws_lc_rs`, installed explicitly at startup). TLS now offers the X25519MLKEM768 hybrid post-quantum key exchange by default. `ring` still arrives transitively via `russh`/`rustnetconf` (SSH/NETCONF), not the TLS path. Closes #760.

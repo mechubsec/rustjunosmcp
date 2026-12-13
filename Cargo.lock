@@ -518,10 +518,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link",
 ]
 
@@ -662,9 +660,9 @@ checksum = "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17"
 
 [[package]]
 name = "crypto-bigint"
-version = "0.7.9"
+version = "0.7.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d811ea23fdfbcce2e2d5132344d471abdb8f901ac496a0893a3df92e70525e52"
+checksum = "c20ddcb723ddbfd26159cd407e040dcfd3b07b1021a0d9548a8a63d3bdd47ddd"
 dependencies = [
  "cpubits",
  "ctutils",
@@ -685,6 +683,16 @@ checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "getrandom 0.4.3",
  "hybrid-array",
+ "rand_core",
+]
+
+[[package]]
+name = "crypto-primes"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3633a51a39c69ebbaa4feaa694bd83d241e4093901c84a0963b19d9bb3f0cf8f"
+dependencies = [
+ "crypto-bigint",
  "rand_core",
 ]
 
@@ -802,9 +810,9 @@ dependencies = [
 
 [[package]]
 name = "der"
-version = "0.8.1"
+version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a69dedd701da44b0536442edf09c81a64b0ab97a7a4a5e3d1971f00027cbc63d"
+checksum = "6a996a108feb8b427a6e12fcf6af4aa83409b79d72c15337d7741368131ee004"
 dependencies = [
  "const-oid",
  "pem-rfc7468",
@@ -859,6 +867,7 @@ dependencies = [
  "const-oid",
  "crypto-common",
  "ctutils",
+ "zeroize",
 ]
 
 [[package]]
@@ -978,7 +987,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1766,7 +1775,7 @@ dependencies = [
 
 [[package]]
 name = "junos-catalog"
-version = "3.1.1"
+version = "3.2.0"
 dependencies = [
  "flate2",
  "schemars",
@@ -1893,8 +1902,8 @@ checksum = "7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c"
 
 [[package]]
 name = "mecmcp-audit"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1923,8 +1932,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-auth"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "arc-swap",
  "chrono",
@@ -1942,8 +1951,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-changeset"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "async-trait",
  "getrandom 0.4.3",
@@ -1967,8 +1976,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-device"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "async-trait",
  "rustix",
@@ -1983,8 +1992,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-http"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "mecmcp-openapi",
  "mecmcp-secret",
@@ -1999,8 +2008,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-inventory"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "mecmcp-secret",
  "serde",
@@ -2013,8 +2022,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-oidc"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "async-trait",
  "jsonwebtoken",
@@ -2030,16 +2039,16 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-openapi"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "mecmcp-policy"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "globset",
  "quick-xml",
@@ -2049,8 +2058,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-redact"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "hmac",
  "quick-xml",
@@ -2062,8 +2071,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-runtime"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "anyhow",
  "clap",
@@ -2081,8 +2090,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-scp"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2100,8 +2109,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-secret"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "rustix",
  "thiserror",
@@ -2110,8 +2119,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-server"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "http",
  "mecmcp-audit",
@@ -2127,8 +2136,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-transport"
-version = "0.38.4"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.38.4#4d10ee815a2a3b8295c24c37966c9c608046d5b6"
+version = "0.39.0"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.39.0#85090da5e657de9c139ce435e030a411e1a1f800"
 dependencies = [
  "axum",
  "axum-server",
@@ -2257,6 +2266,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ml-dsa"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38e28827319205698f363692c269e81a627ed8a4817b0e2e94e26a062c39614f"
+dependencies = [
+ "crypto-common",
+ "ctutils",
+ "hybrid-array",
+ "module-lattice",
+ "pkcs8",
+ "shake",
+ "signature",
+ "zeroize",
+]
+
+[[package]]
 name = "ml-kem"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2268,17 +2293,19 @@ dependencies = [
  "pkcs8",
  "rand_core",
  "sha3 0.11.0",
+ "zeroize",
 ]
 
 [[package]]
 name = "module-lattice"
-version = "0.2.3"
+version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c61b87c9683ab7cb1c6871d261ad5479b6b10ceb52c4352aaca3b5d35a8febe"
+checksum = "c396ab437b035a3a853cb605424c527a62400ce0388cdd6391c2167b3e1e54b4"
 dependencies = [
  "ctutils",
  "hybrid-array",
  "num-traits",
+ "zeroize",
 ]
 
 [[package]]
@@ -2534,6 +2561,16 @@ name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+
+[[package]]
+name = "pkcs1"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6250dd7321adbe93d12b750aee0ced159fd13e77f625edcdf1cb6f83cd99f650"
+dependencies = [
+ "der",
+ "spki",
+]
 
 [[package]]
 name = "pkcs5"
@@ -2980,10 +3017,31 @@ dependencies = [
 ]
 
 [[package]]
-name = "russh"
-version = "0.65.4"
+name = "rsa"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "569d8c45e20c123af2fc5ecb4803fde0a98572449ba4c24ed97741d7b02fedf7"
+checksum = "23e77fd77e0dea28b3011fd62d15445b7de7959333b0276d930e03be0f755699"
+dependencies = [
+ "const-oid",
+ "crypto-bigint",
+ "crypto-common",
+ "crypto-primes",
+ "digest",
+ "hmac",
+ "pkcs1",
+ "pkcs8",
+ "rand_core",
+ "sha2",
+ "signature",
+ "spki",
+ "zeroize",
+]
+
+[[package]]
+name = "russh"
+version = "0.66.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05a1adeb032888903134d04e957178e8a961aa1978d9d964133712097e339563"
 dependencies = [
  "aes",
  "aws-lc-rs",
@@ -3022,12 +3080,13 @@ dependencies = [
  "p521",
  "pageant",
  "pbkdf2",
+ "pkcs1",
  "pkcs5",
  "pkcs8",
  "polyval",
  "rand",
  "rand_core",
- "ring",
+ "rsa",
  "russh-cryptovec",
  "russh-util",
  "salsa20",
@@ -3050,9 +3109,9 @@ dependencies = [
 
 [[package]]
 name = "russh-cryptovec"
-version = "0.62.0"
+version = "0.66.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3aec6cb630dbe85d72ffd7bcd95f07e1bd69f9f270ee8adfa1afe443a6331438"
+checksum = "2268368917138c15d6f4105abe15662d9cf4faf02cafa72c0690ddea7e9f0351"
 dependencies = [
  "log",
  "nix",
@@ -3062,19 +3121,19 @@ dependencies = [
 
 [[package]]
 name = "russh-util"
-version = "0.52.0"
+version = "0.66.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "668424a5dde0bcb45b55ba7de8476b93831b4aa2fa6947e145f3b053e22c60b6"
+checksum = "39f57502a1b07a682f5591d8b3d89cccbd88c7d0984cc777d5f12295cad55603"
 dependencies = [
- "chrono",
  "tokio",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-time",
 ]
 
 [[package]]
 name = "rust-junosmcp"
-version = "3.1.1"
+version = "3.2.0"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3128,7 +3187,7 @@ dependencies = [
 
 [[package]]
 name = "rust-junosmcp-auth"
-version = "3.1.1"
+version = "3.2.0"
 dependencies = [
  "arc-swap",
  "axum",
@@ -3142,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "rust-junosmcp-core"
-version = "3.1.1"
+version = "3.2.0"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -3190,7 +3249,7 @@ dependencies = [
 
 [[package]]
 name = "rust-junosmcp-srx-core"
-version = "3.1.1"
+version = "3.2.0"
 dependencies = [
  "aho-corasick",
  "base64ct",
@@ -3260,7 +3319,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3328,7 +3387,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3351,16 +3410,16 @@ dependencies = [
 
 [[package]]
 name = "rustnetconf"
-version = "0.19.5"
+version = "0.19.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "780d81816f1fe8aa644fa5821b56f0d56afc2f60f81a0c772ca456b93afaee95"
+checksum = "9764a74f0a6139bf2ef0a5312fe128f1e2799be97441b07e3b3db678481c52e1"
 dependencies = [
  "async-trait",
+ "aws-lc-rs",
  "base64ct",
  "crypto-bigint",
  "ctutils",
  "quick-xml",
- "ring",
  "russh",
  "thiserror",
  "tokio",
@@ -3634,6 +3693,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "shake"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09057cb2149ad4cbd2da1e26b351f9a4c354219421229c69c3063e6f61947c4a"
+dependencies = [
+ "digest",
+ "keccak",
+ "sponge-cursor",
+]
+
+[[package]]
 name = "sharded-slab"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3732,9 +3802,9 @@ dependencies = [
 
 [[package]]
 name = "spki"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d9efca8738c78ee9484207732f728b1ef517bbb1833d6fc0879ca898a522f6f"
+checksum = "7ef958a98b9d5da290cfc78946e9f3e61e1e62a18db0d92cac0b83cc161491a9"
 dependencies = [
  "base64ct",
  "der",
@@ -3745,6 +3815,9 @@ name = "sponge-cursor"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
+dependencies = [
+ "zeroize",
+]
 
 [[package]]
 name = "sse-stream"
@@ -3761,9 +3834,9 @@ dependencies = [
 
 [[package]]
 name = "ssh-cipher"
-version = "0.3.0"
+version = "0.4.0-rc.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d801accda99469cde6d73da741422610fdf6508a72d9a69d1b55cb241c720597"
+checksum = "10ea83b52338eaa0a55ee94b6bbb09d37c578f2d81879b4e9a80f759e11d415e"
 dependencies = [
  "aead",
  "aes",
@@ -3779,12 +3852,13 @@ dependencies = [
 
 [[package]]
 name = "ssh-encoding"
-version = "0.3.0"
+version = "0.4.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b54d0ed0498daf3f78d82e00e28c8eec9d75a067c4cfbcc7a0f7d0f4077749e"
+checksum = "eba1ca56f98e11d505435cff13941addebb68aa2a324e74cb17101897bc4db6e"
 dependencies = [
  "base64ct",
  "bytes",
+ "crypto-bigint",
  "ctutils",
  "digest",
  "pem-rfc7468",
@@ -3793,9 +3867,9 @@ dependencies = [
 
 [[package]]
 name = "ssh-key"
-version = "0.7.0-rc.12"
+version = "0.7.0-rc.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0701b552e6bd8f13a6e07bde25307c32d7daad80a79b65832d110c0416e7b638"
+checksum = "2ab2552014ed24ac5428e40ff546eb8eab78bd5107899295de1811fde40823da"
 dependencies = [
  "argon2",
  "bcrypt-pbkdf",
@@ -3803,10 +3877,12 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "hmac",
+ "ml-dsa",
  "p256",
  "p384",
  "p521",
  "rand_core",
+ "rsa",
  "sec1",
  "sha1",
  "sha2",
@@ -3897,7 +3973,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4409,6 +4485,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "web-time"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "webpki-root-certs"
 version = "1.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4457,7 +4543,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

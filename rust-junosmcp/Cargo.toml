@@ -1,6 +1,6 @@
 [package]
 name        = "rust-junosmcp"
-version     = "3.1.1"
+version     = "3.2.0"
 edition.workspace    = true
 license.workspace    = true
 repository.workspace = true
@@ -73,8 +73,8 @@ path = "tests/srx_live_smoke.rs"
 required-features = ["srx"]
 
 [dependencies]
-rust-junosmcp-core = { version = "3.1.1", path = "../rust-junosmcp-core" }
-rust-junosmcp-auth = { version = "3.1.1", path = "../rust-junosmcp-auth" }
+rust-junosmcp-core = { version = "3.2.0", path = "../rust-junosmcp-core" }
+rust-junosmcp-auth = { version = "3.2.0", path = "../rust-junosmcp-auth" }
 mecmcp-audit = { workspace = true }
 mecmcp-auth = { workspace = true }
 mecmcp-changeset = { workspace = true }
@@ -85,7 +85,7 @@ mecmcp-redact = { workspace = true }
 mecmcp-oidc = { workspace = true }
 mecmcp-http = { workspace = true }
 mecmcp-server = { workspace = true }
-rust-junosmcp-srx-core = { version = "3.1.1", path = "../rust-junosmcp-srx-core", optional = true }
+rust-junosmcp-srx-core = { version = "3.2.0", path = "../rust-junosmcp-srx-core", optional = true }
 tokio              = { workspace = true }
 tokio-util         = { workspace = true }
 serde              = { workspace = true }
@@ -124,7 +124,7 @@ jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"
 pem = "4"
 # Loopback fake NETCONF server (tests/common/fake_netconf.rs); already in the
 # lockfile via rustez, same version.
-russh = { version = "0.65.0", default-features = false, features = ["flate2", "aws-lc-rs"] }
+russh = { version = ">=0.66.1, <0.67", default-features = false, features = ["flate2", "aws-lc-rs", "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "kex-mlkem-nistp", "key-ecdsa", "key-encryption", "key-rsa", "hash-sha1"] }
 rustez = { workspace = true }
 rustnetconf = { workspace = true }
 mecmcp-audit = { workspace = true, features = ["test-util"] }
