@@ -109,11 +109,13 @@ fn build_tls_agent(cert_pem_path: &Path) -> ureq::Agent {
     for cert in CertificateDer::pem_slice_iter(&pem) {
         roots.add(cert.unwrap()).unwrap();
     }
-    // Ensure a default crypto provider is installed in the test process too.
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let cfg = rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(roots)
+    .with_no_client_auth();
     ureq::AgentBuilder::new().tls_config(Arc::new(cfg)).build()
 }
 
