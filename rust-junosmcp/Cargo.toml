@@ -141,7 +141,7 @@ rustls = { workspace = true }
 rustls-pki-types = { workspace = true }
 tower = { workspace = true }
 uuid = { version = "1", features = ["v4"] }
-reqwest = { version = "0.12", default-features = false, features = ["blocking"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
 
 [[test]]
 name = "http_oauth_resource"
