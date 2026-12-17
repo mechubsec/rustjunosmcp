@@ -184,9 +184,20 @@ const ELIDED_LISTS: &[&str] = &[
 
 /// Leaves whose keyword the CLI omits, field-verified on the bench-lab
 /// baselines (`storm-control default`, `traceoptions file f1`,
-/// `default-policy deny-all`, `address a1 10.0.0.0/8`). Add an entry when a
-/// real line is rejected; never accept any leaf.
-const POSITIONAL_LEAVES: &[&str] = &["profile-name", "filename", "default-action", "ip-prefix"];
+/// `default-policy deny-all`, `address a1 10.0.0.0/8`) and on a 26.2 vSRX
+/// (`autonomous-system 65000`, `stream s1 host 192.0.2.1`, `source-nat pool
+/// p1`, `unnumbered-address ge-0/0/0.0`). Add an entry when a real line is
+/// rejected; never accept any leaf.
+const POSITIONAL_LEAVES: &[&str] = &[
+    "profile-name",
+    "filename",
+    "default-action",
+    "ip-prefix",
+    "as-number",
+    "ipaddr",
+    "pool-name",
+    "source",
+];
 
 /// Whether `value` fits a leaf type: any value unless it is an enumeration
 /// (`enumeration: deny-all | permit-all`), which must list it.
