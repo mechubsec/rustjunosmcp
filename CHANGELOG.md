@@ -6,9 +6,17 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-19
+
+Patch release: write-check fix for keyword-less leaves, plus dependency updates.
+
 ### Fixed
 
 - The write check no longer rejects valid lines that omit a leaf keyword: `routing-options autonomous-system 65000`, `security log stream s1 host 192.0.2.1`, `... then source-nat pool p1` and `... unnumbered-address ge-0/0/0.0` (`as-number`, `ipaddr`, `pool-name` and `source` joined `POSITIONAL_LEAVES`). Since 3.1.0 they were refused before reaching the device.
+
+### Dependencies
+
+- reqwest 0.13 (test-only client; enables its `rustls` feature for the crypto provider), rustls 0.23.49 and other cargo minor/patch bumps; distroless base images refreshed. Tests use `builder_with_provider` in place of the deprecated `ClientConfig::builder`.
 
 ## [3.2.0] - 2026-12-13
 
