@@ -882,6 +882,40 @@ mod tests {
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
 
+        // Lines a 26.2 vSRX commits whose leaf keyword the CLI omits; each
+        // was rejected before its leaf joined POSITIONAL_LEAVES.
+        let res = Resolution {
+            warning: None,
+            ..catalog.resolve(
+                Family::JunosEs,
+                super::super::train_for("26.2R1.7").unwrap(),
+                None,
+            )
+        };
+        for line in [
+            "set routing-options autonomous-system 65000",
+            "set security log stream s1 host 192.0.2.1",
+            "set security nat source rule-set r1 rule n1 then source-nat pool p1",
+            "set interfaces st0 unit 30 family inet unnumbered-address ge-0/0/0.0",
+        ] {
+            assert!(
+                check_config_paths(catalog, &res, &set(line)).is_ok(),
+                "{line}"
+            );
+        }
+        // Invented paths an LLM wrote for the same features stay rejected.
+        for line in [
+            "set security ike gateway g1 pre-shared-key ascii-text x",
+            "set security policies global policy p1 from-zone a to-zone b then permit",
+            "set security idp idp-policy i1 active-policy",
+            "set routing-options autonomous-system 65000 bogus",
+        ] {
+            assert!(
+                check_config_paths(catalog, &res, &set(line)).is_err(),
+                "{line}"
+            );
+        }
+
         // The lenience that admits those lines still rejects invented ones.
         for family in [Family::JunosEs, Family::JunosEvo, Family::JunosEx] {
             let res = catalog.resolve(
