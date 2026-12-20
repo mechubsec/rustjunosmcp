@@ -1689,6 +1689,10 @@ file by hand), send SIGHUP directly:
 kill -HUP <pid>
 ```
 
+`SIGHUP` reloads the token store and the inventory and reopens the audit log. It
+does **not** reload the TLS certificate or key: after renewing them, restart the
+server (https://github.com/mechubsec/mecmcp/issues/697 tracks reload on `SIGHUP`).
+
 ### Refusal matrix
 
 | Flags | Bind address | Result |
