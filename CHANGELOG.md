@@ -17,6 +17,7 @@ All notable user-facing changes are recorded here. Format loosely follows
 ### Documentation
 
 - `docs/HOW-TO-SETUP-DOCKER.md`: mint the first token with a one-shot `docker run` of the image, for hosts with no `rust-junosmcp` binary (#774).
+- `docs/HOW-TO-SETUP-DOCKER.md`: new "Reloading tokens and inventory" section (`docker kill --signal HUP <container>`, log lines to expect, TLS not reloaded); "Avoid `docker kill`" is now scoped to SIGKILL (#775). The `token revoke` hint ("signal the service directly (systemctl kill ...)") lives in the external `mecmcp-runtime` crate and still needs the container case there.
 
 ## [3.2.1] - 2026-12-19
 

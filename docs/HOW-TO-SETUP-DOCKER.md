@@ -245,7 +245,38 @@ Confirm the mode is what you intended:
 docker logs junos-labmode 2>&1 | grep -i 'lab mode'
 ```
 
-## 7. Stop
+## 7. Reloading tokens and inventory
+
+The server reads the token store and `devices.json` at startup. On `SIGHUP` it
+reopens the audit log and reloads both, with no restart and no dropped
+sessions. Send it after every `token add`, `token revoke` or
+`token rotate` and after every `devices.json` edit. Until then a revoked
+token still authenticates.
+
+The server is PID 1 in the distroless image and the image has no shell or
+`kill`, so signal the container from the host:
+
+```bash
+docker kill --signal HUP junos-twoperson
+docker compose kill -s HUP junos-twoperson     # compose equivalent (service name)
+```
+
+Confirm in the logs:
+
+```bash
+docker logs --tail 20 junos-twoperson 2>&1 | grep -E 'SIGHUP|reloaded'
+# SIGHUP: reopening audit log and reloading token store/inventory
+# token store reloaded path=/var/lib/jmcp/tokens.json
+```
+
+A failed reload logs `SIGHUP reload failed; keeping previous store` (or
+`inventory reload failed; keeping previous inventory and policy`) and keeps
+serving the old data.
+
+TLS certificates are **not** reloaded by `SIGHUP`; restart the container to
+pick up a new certificate.
+
+## 8. Stop
 
 ```bash
 docker stop junos-twoperson junos-labmode
@@ -253,8 +284,9 @@ docker rm junos-twoperson junos-labmode
 ```
 
 `docker stop` sends SIGTERM and waits, which lets the server finish in-flight
-work and flush its state. Avoid `docker kill` for anything holding change-set
-state: a process killed mid-write leaves an operation non-terminal, and the next
+work and flush its state. Avoid a plain `docker kill` (SIGKILL, the default
+signal) for anything holding change-set state; `docker kill --signal HUP` is
+the reload path in [section 7](#7-reloading-tokens-and-inventory). A process killed mid-write leaves an operation non-terminal, and the next
 caller finds the device blocked.
 
 ## Troubleshooting
