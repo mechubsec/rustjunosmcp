@@ -19,6 +19,9 @@ Records carry approval_waiver=lab-mode. Do not run this against production devic
 
 If you see that line and did not intend it, stop and fix the flag.
 
+On Proxmox VE 9.1+ the same image runs as an OCI application container; see
+[HOW-TO-SETUP-PROXMOX-OCI.md](HOW-TO-SETUP-PROXMOX-OCI.md).
+
 ## What the image already supplies
 
 The image runs as numeric UID/GID `65532:65532` and its `ENTRYPOINT` already

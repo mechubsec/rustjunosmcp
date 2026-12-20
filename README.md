@@ -374,6 +374,7 @@ registration, and VS Code, see [`examples/`](examples/) and
 
 - [docs/HOW-TO-SETUP-LXC.md](docs/HOW-TO-SETUP-LXC.md): build an LXC from scratch.
 - [docs/HOW-TO-SETUP-DOCKER.md](docs/HOW-TO-SETUP-DOCKER.md): run the container.
+- [docs/HOW-TO-SETUP-PROXMOX-OCI.md](docs/HOW-TO-SETUP-PROXMOX-OCI.md): run the image as a Proxmox VE OCI application container.
 - [docs/REFERENCE.md](docs/REFERENCE.md): everything else that used to be in
   this file: blocklist and allowlist, config format, confirmed commits, file
   transfers, token scopes, OAuth, audit logging, resource limits, CLI, and
