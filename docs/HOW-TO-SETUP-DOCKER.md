@@ -96,6 +96,19 @@ rust-junosmcp token add --tokens-file ./state/tokens.json \
     --name my-client --devices '*' --tools '*' -f ./devices.json
 ```
 
+Or mint it with the image alone, when the host has no binary. `token add`
+creates a missing store, so no seed file is needed. Override the entrypoint (the
+image's own carries `--tokens-file` and would conflict) and run as the image's
+UID, so the store is owned by `65532`:
+
+```bash
+docker run --rm --user 65532:65532 -v "$PWD/state:/var/lib/jmcp" \
+    -v "$PWD/devices.json:/etc/jmcp/devices.json:ro" \
+    --entrypoint /usr/local/bin/rust-junosmcp "$image" \
+    token add --tokens-file /var/lib/jmcp/tokens.json --name my-client \
+    --devices '*' --tools '*' -f /etc/jmcp/devices.json
+```
+
 The secret prints **once** and is stored hashed. `--tools '*'` resolves to
 read-only tools only; write tools must be named explicitly, so a wildcard token
 calling `create_junos_change_set` gets `insufficient_scope`. That is deliberate.

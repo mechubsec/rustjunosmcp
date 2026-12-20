@@ -10,6 +10,14 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 - `--staging-dir` is now created at startup (mode 0750), so `fetch_file` works on a fresh state volume (#773).
 
+### Changed
+
+- The startup error for a missing bearer token store now also says how to create it (`token add --tokens-file ...`, and `--entrypoint` in a container) (#774).
+
+### Documentation
+
+- `docs/HOW-TO-SETUP-DOCKER.md`: mint the first token with a one-shot `docker run` of the image, for hosts with no `rust-junosmcp` binary (#774).
+
 ## [3.2.1] - 2026-12-19
 
 Patch release: write-check fix for keyword-less leaves, plus dependency updates.
