@@ -374,6 +374,22 @@ fn ensure_audit_hmac_key(path: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
+/// Create the `--staging-dir` if absent (mode 0750 on unix, matching the
+/// image layout) so `fetch_file` works on a fresh volume mounted over
+/// `/var/lib/jmcp`. An existing directory is left untouched (#773).
+fn ensure_staging_dir(path: &std::path::Path) -> Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o750);
+    }
+    builder
+        .create(path)
+        .with_context(|| format!("creating staging directory {}", path.display()))
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let env_compat::ParsedCli {
@@ -687,6 +703,11 @@ async fn main() -> Result<()> {
                 "ssh host-key policy: scp and NETCONF SSH both require a matching pinned key (strict, default)"
             );
         }
+    }
+    // Non-fatal: a read-only or unwritable staging path must not stop servers
+    // that never transfer files; `fetch_file` reports the real error on use.
+    if let Err(error) = ensure_staging_dir(&args.staging_dir) {
+        tracing::warn!(error = %format!("{error:#}"), "staging directory not available");
     }
     let transfer_cfg = TransferConfig {
         staging_dir: args.staging_dir.clone(),
@@ -1240,6 +1261,30 @@ mod token_path_tests {
             resolved.path, malformed,
             "the given path must be used verbatim"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod staging_dir_tests {
+    use super::ensure_staging_dir;
+
+    /// Fresh volume: the staging dir (and parents) must be created, mode 0750.
+    #[test]
+    fn creates_missing_staging_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("jmcp").join("staging");
+
+        ensure_staging_dir(&path).unwrap();
+        ensure_staging_dir(&path).unwrap();
+
+        assert!(path.is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o750, "staging dir must be mode 0750");
+        }
     }
 }
 

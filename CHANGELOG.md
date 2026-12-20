@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `--staging-dir` is now created at startup (mode 0750), so `fetch_file` works on a fresh state volume (#773).
+
 ## [3.2.1] - 2026-12-19
 
 Patch release: write-check fix for keyword-less leaves, plus dependency updates.
