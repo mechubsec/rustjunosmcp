@@ -224,6 +224,66 @@ Give each mode its own state directory if you run them against the same devices;
 the destructive-operation leases are shared state, and two servers pointed at one
 lease directory are two servers that can disagree about who holds a device.
 
+## TLS for remote access
+
+To reach the server from another host, serve TLS from the container and publish
+the port beyond loopback. Put the certificate and key in a host directory and
+mount it read-only, next to the other mounts:
+
+```bash
+sudo chown 65532:65532 tls/server.crt tls/server.key
+sudo chmod 0644 tls/server.crt
+sudo chmod 0600 tls/server.key
+```
+
+The process is UID 65532, so the key must be readable by it: owned by `65532`
+with mode `0600`, certificate `0644`. Mount the directory, not single files, so a
+renewed pair is visible in the container.
+
+```bash
+docker run -d --name junos-twoperson \
+  --user 65532:65532 \
+  -p 0.0.0.0:30030:30030 \
+  -v "$PWD/devices.json:/etc/jmcp/devices.json:ro" \
+  -v "$PWD/keys:/etc/jmcp/keys:ro" \
+  -v "$PWD/state:/var/lib/jmcp" \
+  -v "$PWD/tls:/etc/jmcp/tls:ro" \
+  "$image" \
+  --transport streamable-http --host 0.0.0.0 --port 30030 \
+  --tls-cert /etc/jmcp/tls/server.crt --tls-key /etc/jmcp/tls/server.key \
+  --allowed-host jmcp.example.net \
+  --allowed-origin https://jmcp.example.net:30030
+```
+
+`--tls-cert` and `--tls-key` are appended after the image name like the other
+flags (the image `ENTRYPOINT` does not carry them). With TLS configured,
+`--allow-insecure-bind` is not needed.
+
+- `--allowed-host` must be the name or address clients put in the URL, and that
+  name must be in the certificate (CN/SAN), or clients fail verification. A
+  value without a port matches any port; with a port (`jmcp.example.net:30030`)
+  it must match the published port, as explained in section 5.
+- `--allowed-origin` is the browser `Origin` form, `https://<name>:<port>`. It
+  is required for any non-loopback bind and is irrelevant to clients that send
+  no `Origin` (curl, most MCP clients).
+- The startup log confirms TLS is active:
+
+  ```
+  streamable-http listening (TLS)
+  ```
+
+  Plain HTTP logs `streamable-http listening` without the suffix.
+- Verify from the client with the CA that signed the certificate:
+  `curl --cacert ca.pem -X POST https://jmcp.example.net:30030/mcp -H 'content-type: application/json' -d '{}'`
+  should return `401`.
+
+**Renewal needs a restart.** `SIGHUP` does not reload the certificate or key; the
+server keeps serving the old one until the process restarts (verified on 3.2.1:
+the served fingerprint did not change after replacing both files and sending
+`SIGHUP`). After renewing, run `docker restart junos-twoperson`. Open sessions
+are dropped; clients reconnect. Reloading TLS on `SIGHUP` is tracked in
+https://github.com/mechubsec/mecmcp/issues/697.
+
 ## 6. Verify
 
 ```bash
@@ -274,7 +334,7 @@ A failed reload logs `SIGHUP reload failed; keeping previous store` (or
 serving the old data.
 
 TLS certificates are **not** reloaded by `SIGHUP`; restart the container to
-pick up a new certificate.
+pick up a new certificate (see [TLS for remote access](#tls-for-remote-access)).
 
 ## 8. Stop
 
