@@ -20,6 +20,7 @@ All notable user-facing changes are recorded here. Format loosely follows
 - `docs/HOW-TO-SETUP-DOCKER.md`: mint the first token with a one-shot `docker run` of the image, for hosts with no `rust-junosmcp` binary (#774).
 - `docs/HOW-TO-SETUP-DOCKER.md`: new "Reloading tokens and inventory" section (`docker kill --signal HUP <container>`, log lines to expect, TLS not reloaded); "Avoid `docker kill`" is now scoped to SIGKILL (#775).
 - `docs/HOW-TO-SETUP-DOCKER.md`: new "TLS for remote access" section (cert/key mount and modes, `--allowed-host`/`--allowed-origin`, restart on renewal); `docs/REFERENCE.md` states that `SIGHUP` does not reload the TLS certificate or key (#776).
+- `docs/HOW-TO-SETUP-PROXMOX-OCI.md`: new guide for running the image as a Proxmox VE 9.1+ OCI application container (pull/verify, entrypoint, volumes, tokens, reload, TLS, logs, A/B upgrades) (#777).
 
 ## [3.2.1] - 2026-12-19
 
