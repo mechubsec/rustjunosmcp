@@ -53,6 +53,21 @@ fn token_store_paths() -> (PathBuf, PathBuf) {
     )
 }
 
+/// Startup-error suffix telling the operator how to create a missing token store.
+///
+/// The validator's own hint only covers a layout upgrade; a fresh install (or an
+/// image-only deployment with no host binary) needs `token add` (#774). Empty
+/// when there is no store to create or it exists.
+fn missing_token_store_hint(tokens: Option<&Path>) -> String {
+    let Some(path) = tokens.filter(|path| !path.exists()) else {
+        return String::new();
+    };
+    format!(
+        " (to create the token store: `rust-junosmcp token add --tokens-file {} --name <client> --devices '*' --tools '*'`; in a container, run the image with `--entrypoint /usr/local/bin/rust-junosmcp`)",
+        path.display()
+    )
+}
+
 /// Credential-adjacent files whose modes are checked together, before any of
 /// them is loaded.
 ///
@@ -538,6 +553,11 @@ async fn main() -> Result<()> {
     };
     #[cfg(not(feature = "tls"))]
     let tls_key = None;
+    let token_store_hint = missing_token_store_hint(
+        tokens_resolved
+            .as_ref()
+            .map(|resolved| resolved.path.as_path()),
+    );
     validate_startup_credentials(&StartupCredentialFiles {
         inventory: &args.device_mapping,
         private_keys: &private_keys,
@@ -556,7 +576,7 @@ async fn main() -> Result<()> {
         #[cfg(not(feature = "oauth-resource"))]
         oauth_scope_map: None,
     })
-    .context("credential file validation")?;
+    .with_context(|| format!("credential file validation{token_store_hint}"))?;
 
     let inv_path = args.device_mapping.clone();
     let (inventory, inv_hash) = rust_junosmcp_core::bootstrap::load_inventory(&inv_path)
@@ -1367,7 +1387,10 @@ mod audit_hmac_key_tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod startup_credential_tests {
-    use super::{StartupCredentialFiles, token_store_paths, validate_startup_credentials};
+    use super::{
+        StartupCredentialFiles, missing_token_store_hint, token_store_paths,
+        validate_startup_credentials,
+    };
     use std::path::{Path, PathBuf};
 
     #[test]
@@ -1416,6 +1439,23 @@ mod startup_credential_tests {
             oauth_scope_map: None,
             approver_replay_store: None,
         }
+    }
+
+    /// A missing store gets the `token add` hint; an existing one (or none) gets nothing.
+    #[test]
+    fn missing_token_store_hint_names_token_add() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("tokens.json");
+        let hint = missing_token_store_hint(Some(&missing));
+        assert!(hint.contains("token add --tokens-file"), "{hint}");
+        assert!(
+            hint.contains("--entrypoint /usr/local/bin/rust-junosmcp"),
+            "{hint}"
+        );
+        assert!(hint.contains(&missing.display().to_string()), "{hint}");
+        std::fs::write(&missing, "{}").unwrap();
+        assert!(missing_token_store_hint(Some(&missing)).is_empty());
+        assert!(missing_token_store_hint(None).is_empty());
     }
 
     /// The scope map defines OAuth callers' authority: group/world-writable
