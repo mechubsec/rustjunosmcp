@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.2.2] - 2026-12-20
+
+Patch release: container deployment fixes and guides (staging dir created at startup, token-store bootstrap hint, container reload hint via mecmcp 0.39.1), plus Docker TLS/reload docs and a Proxmox VE OCI guide.
+
 ### Fixed
 
 - `--staging-dir` is now created at startup (mode 0750), so `fetch_file` works on a fresh state volume (#773).
