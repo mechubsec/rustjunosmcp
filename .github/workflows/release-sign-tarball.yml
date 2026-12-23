@@ -222,6 +222,6 @@ jobs:
       # mecmcp's docs/RELEASE-WORKFLOWS.md.
       id-token: write
     # Pinned to mecmcp main after #440 merged (squash). Repin to a mecmcp tag once one is cut.
-    uses: mechubsec/mecmcp/.github/workflows/reusable-sign-release-tarball.yml@85090da5e657de9c139ce435e030a411e1a1f800 # v0.39.0
+    uses: mechubsec/mecmcp/.github/workflows/reusable-sign-release-tarball.yml@156fcffb17cccbbbcbdf4143eb7b9a9bfce1af2f # v0.39.1
     with:
       tag: ${{ needs.resolve-tag.outputs.tag }}
