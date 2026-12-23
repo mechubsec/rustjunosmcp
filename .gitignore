@@ -50,3 +50,6 @@ target-deb/
 # Python (scripts/catalog)
 __pycache__/
 .pytest_cache/
+
+# pytest temp output, when TMPDIR is the repo
+pytest-of-*/
