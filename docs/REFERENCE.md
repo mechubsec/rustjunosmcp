@@ -82,7 +82,7 @@ Full results, the mock-target overhead numbers, method and reproduction steps:
 > with `rustix`. A malformed token entry also no longer takes the whole store
 > offline at load.
 >
-> Current tool surface: 45 tools by default (28 Junos-only with
+> Current tool surface: 50 tools by default (34 Junos-only with
 > `--no-default-features`). See the
 > [v0.10.0 release notes](https://github.com/mechubsec/rustjunosmcp/releases/tag/v0.10.0)
 > for the authorization changes above.
@@ -941,10 +941,10 @@ The warning is returned as `warning` (direct tools) or `config_authority_warning
 git clone https://github.com/mechubsec/rustjunosmcp.git
 cd RustJunosMCP
 
-# Build the default 45-tool Junos/SRX server with TLS.
+# Build the default 50-tool Junos/SRX server with TLS.
 cargo build --release
 
-# Optional: build the 28-tool Junos-only server without TLS.
+# Optional: build the 34-tool Junos-only server without TLS.
 cargo build --release --no-default-features
 
 # Optional: build Junos-only with TLS.
@@ -978,8 +978,8 @@ the key to silence the warning.
 
 ## Claude Desktop config
 
-One registration exposes every tool enabled in the built binary (45 with the
-default `srx` feature, or 28 in a Junos-only build):
+One registration exposes every tool enabled in the built binary (50 with the
+default `srx` feature, or 34 in a Junos-only build):
 
 ```json
 {
