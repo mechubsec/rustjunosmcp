@@ -280,12 +280,12 @@ flags (the image `ENTRYPOINT` does not carry them). With TLS configured,
   `curl --cacert ca.pem -X POST https://jmcp.example.net:30030/mcp -H 'content-type: application/json' -d '{}'`
   should return `401`.
 
-**Renewal needs a restart.** `SIGHUP` does not reload the certificate or key; the
-server keeps serving the old one until the process restarts (verified on 3.2.1:
-the served fingerprint did not change after replacing both files and sending
-`SIGHUP`). After renewing, run `docker restart junos-twoperson`. Open sessions
-are dropped; clients reconnect. Reloading TLS on `SIGHUP` is tracked in
-https://github.com/mechubsec/mecmcp/issues/697.
+**Renewal needs only a `SIGHUP`.** After replacing the certificate and key in
+the mounted directory, run `docker kill --signal HUP junos-twoperson`. New
+handshakes get the new pair and open sessions stay up. If the new pair is
+unusable the old one keeps serving and an error is logged. The key must still be
+mode `0600` and owned by the service user, and symlinked files are refused, so
+copy the renewed files in rather than linking to certbot's `live/` directory.
 
 ## 6. Verify
 
@@ -336,8 +336,9 @@ A failed reload logs `SIGHUP reload failed; keeping previous store` (or
 `inventory reload failed; keeping previous inventory and policy`) and keeps
 serving the old data.
 
-TLS certificates are **not** reloaded by `SIGHUP`; restart the container to
-pick up a new certificate (see [TLS for remote access](#tls-for-remote-access)).
+`SIGHUP` also reloads the TLS certificate and key (see
+[TLS for remote access](#tls-for-remote-access)); a failed TLS reload logs
+`listener TLS certificate reload failed; keeping the previous one`.
 
 ## 8. Stop
 
