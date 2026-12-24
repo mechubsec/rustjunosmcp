@@ -1108,7 +1108,17 @@ async fn main() -> Result<()> {
             #[cfg(feature = "tls")]
             let tls_cfg = match (&args.tls_cert, &args.tls_key) {
                 (Some(cert), Some(key)) => {
-                    Some(tls::load(cert, key).context("loading TLS cert/key")?)
+                    let (tls_config, reloader) =
+                        tls::load(cert, key).context("loading TLS cert/key")?;
+                    // Its own SIGHUP listener, so it runs whatever else is configured to reload.
+                    mecmcp_runtime::signals::install_hup_handler(move || match reloader.reload() {
+                        Ok(()) => tracing::info!("listener TLS certificate reloaded"),
+                        Err(error) => {
+                            tracing::error!(%error, "listener TLS certificate reload failed; keeping the previous one");
+                        }
+                    })
+                    .context("installing the listener TLS reload handler")?;
+                    Some(tls_config)
                 }
                 _ => None,
             };
