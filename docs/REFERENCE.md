@@ -1690,8 +1690,12 @@ kill -HUP <pid>
 ```
 
 `SIGHUP` reloads the token store and the inventory and reopens the audit log. It
-does **not** reload the TLS certificate or key: after renewing them, restart the
-server (https://github.com/mechubsec/mecmcp/issues/697 tracks reload on `SIGHUP`).
+also reloads the listener's TLS certificate and key (`--tls-cert`/`--tls-key`):
+after renewing them, send `SIGHUP`; no restart is needed. New handshakes get the
+new pair and open connections stay up. If the new pair is unusable the old one
+keeps serving and an error is logged. The key must still be mode `0600` and
+owned by the service user or root, and a symlinked file is refused, so point the
+flags at real files rather than at certbot's `live/` symlinks.
 
 ### Refusal matrix
 

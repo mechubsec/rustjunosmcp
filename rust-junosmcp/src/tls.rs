@@ -1,6 +1,6 @@
 //! Hardened TLS loader from mecmcp-transport.
 //!
-//! This is a thin shim over `mecmcp_transport::tls::load` that installs the
+//! This is a thin shim over `mecmcp_transport::tls::load_reloadable` that installs the
 //! `aws-lc-rs` crypto provider and delegates the actual loading. The hardened
 //! loader from mecmcp-transport enforces:
 //! - O_NOFOLLOW (defeats symlink swap attacks)
@@ -33,12 +33,19 @@ fn ensure_default_provider() {
 
 /// Load TLS cert and key using the hardened loader from mecmcp-transport.
 ///
-/// This delegates to `mecmcp_transport::tls::load` with the `aws-lc-rs` crypto
-/// provider. The loader enforces strict security checks — see module docs.
-pub fn load(cert: &Path, key: &Path) -> Result<Arc<rustls::ServerConfig>> {
+/// This delegates to `mecmcp_transport::tls::load_reloadable` with the `aws-lc-rs`
+/// crypto provider. The loader enforces strict security checks — see module docs.
+/// The caller must call `CertReloader::reload` on SIGHUP to pick up a renewal.
+pub fn load(
+    cert: &Path,
+    key: &Path,
+) -> Result<(
+    Arc<rustls::ServerConfig>,
+    Arc<mecmcp_transport::CertReloader>,
+)> {
     ensure_default_provider();
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    mecmcp_transport::tls::load(cert, key, provider)
+    mecmcp_transport::tls::load_reloadable(cert, key, None, provider)
         .map_err(|e| anyhow::anyhow!("{e}"))
         .with_context(|| {
             format!(

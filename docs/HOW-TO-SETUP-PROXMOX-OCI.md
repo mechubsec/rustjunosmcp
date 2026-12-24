@@ -165,7 +165,7 @@ kill -HUP "$(lxc-info -n <ctid> -p -H)"
 ```
 
 `pct exec` cannot help: `sh`, `test` and `runuser` do not exist in a distroless
-image. `SIGHUP` does **not** reload TLS (next section).
+image. `SIGHUP` also reloads TLS (next section).
 
 ## 8. TLS
 
@@ -174,7 +174,9 @@ Put `server.crt` (0644) and `server.key` (0600), both owned by 65532, in
 `--tls-key` at them. Push them as in section 5. The name in `--allowed-host`
 must be in the certificate; see
 [TLS for remote access](HOW-TO-SETUP-DOCKER.md#tls-for-remote-access).
-After a renewal, restart the CT (`pct reboot <ctid>`); open sessions drop.
+After a renewal, replace the files and send `SIGHUP` as in section 7; no CT
+restart is needed and open sessions stay up. The key must still be mode `0600`
+and symlinked files are refused.
 
 ## 9. Logs
 

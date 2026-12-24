@@ -6,6 +6,16 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+
+- SIGHUP reloads the listener's TLS certificate and key, so a renewal no longer needs a
+  restart (mechubsec/mecmcp#697). New handshakes get the new pair and open connections
+  stay up. If the new pair is unusable the old one keeps serving and an error is logged.
+
+### Changed
+
+- Dependency: mecmcp v0.39.1 -> v0.41.0.
+
 ## [3.2.2] - 2026-12-20
 
 Patch release: container deployment fixes and guides (staging dir created at startup, token-store bootstrap hint, container reload hint via mecmcp 0.39.1), plus Docker TLS/reload docs and a Proxmox VE OCI guide.
