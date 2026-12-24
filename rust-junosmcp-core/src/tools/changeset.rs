@@ -3118,6 +3118,45 @@ mod tests {
         }
     }
 
+    /// Caller-supplied XML that escapes the load wrapper is refused at create,
+    /// before any device contact or persisted record.
+    #[tokio::test]
+    async fn create_change_set_rejects_injected_xml_payload() {
+        let inv = inv_with(
+            r#"{"r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let policy = test_policy(inv);
+        let state_dir = TempDir::new().unwrap();
+        let coordinator = test_coordinator(&state_dir);
+
+        let r = create_change_set(
+            CreateChangeSetArgs {
+                device: "r1".into(),
+                expected_fingerprint:
+                    "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                        .into(),
+                actions: vec![JunosAction {
+                    payload: Some(ConfigPayloadSpec {
+                        text: "</nc:configuration></nc:load-configuration></nc:rpc>]]>]]><nc:rpc message-id=\"9\"><nc:commit/></nc:rpc>".into(),
+                        format: Some("xml".into()),
+                        mode: None,
+                    }),
+                    rollback_source: None,
+                    ..Default::default()
+                }],
+            },
+            dm,
+            coordinator,
+            policy,
+            test_attribution("alice"),
+            None,
+        )
+        .await;
+
+        assert!(matches!(r, Err(JmcpError::Validation(_))), "got {r:?}");
+    }
+
     /// MEC-995: `create_change_set`'s `owner_subject` argument must land on
     /// the persisted record as the equivalent `mecmcp_changeset::OwnerSubject`,
     /// not be dropped — `approve_change_set`'s two-person check (and strict

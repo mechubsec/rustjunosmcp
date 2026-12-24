@@ -5,13 +5,111 @@ use rustez::{ConfigPayload, LoadAction};
 
 /// Map the optional `config_format` string from the MCP tool input to
 /// a `rustez::ConfigPayload` constructor closure. Default = "set".
+///
+/// Every path that loads caller-supplied configuration builds its payload
+/// here. `xml` text is inserted verbatim into the load RPC by rustnetconf, so
+/// it is validated with [`validate_xml_payload`] first.
 pub fn build_config_payload(text: String, fmt: Option<&str>) -> Result<ConfigPayload, JmcpError> {
     match fmt.unwrap_or("set") {
         "set" => Ok(ConfigPayload::Set(text)),
         "text" => Ok(ConfigPayload::Text(text)),
-        "xml" => Ok(ConfigPayload::Xml(text)),
+        "xml" => {
+            validate_xml_payload(&text)?;
+            Ok(ConfigPayload::Xml(text))
+        }
         other => Err(JmcpError::BadFormat(other.into())),
     }
+}
+
+/// Refuses XML config text that could do anything but add configuration
+/// elements inside the server's `<configuration>` wrapper.
+///
+/// The text must be a balanced sequence of plain elements (attributes,
+/// comments and the five predefined entities are fine). Rejected: any
+/// close tag with no open tag (which would end the wrapper early), `]]>`
+/// anywhere (the NETCONF 1.0 end-of-message delimiter is `]]>]]>`), CDATA,
+/// DOCTYPE, processing instructions, an XML declaration, undefined entities,
+/// text outside elements, unusual element names and malformed attributes.
+/// The check is deliberately stricter than XML so that the parser here and
+/// the device cannot read the text differently. The error never echoes the
+/// payload.
+pub fn validate_xml_payload(text: &str) -> Result<(), JmcpError> {
+    use quick_xml::events::Event;
+
+    let refuse =
+        |problem: &str| JmcpError::Validation(format!("xml config payload refused: {problem}"));
+    if text.contains("]]>") {
+        return Err(refuse("contains `]]>`"));
+    }
+    if text.contains('\0') {
+        return Err(refuse("contains a NUL character"));
+    }
+    let valid_name = |name: &str| {
+        name.bytes()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
+            && name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"_-.:".contains(&c))
+    };
+    let mut reader = quick_xml::Reader::from_str(text);
+    let config = reader.config_mut();
+    config.check_comments = true;
+    // We track depth ourselves so an unmatched close is refused as such.
+    config.check_end_names = false;
+    let mut open_elements: Vec<String> = Vec::new();
+    loop {
+        let event = reader
+            .read_event()
+            .map_err(|_| refuse("not well-formed XML"))?;
+        let is_empty_tag = matches!(event, Event::Empty(_));
+        match event {
+            Event::Eof => break,
+            Event::Start(tag) | Event::Empty(tag) => {
+                let opens_element = !is_empty_tag;
+                if !valid_name(tag.name().as_ref()) {
+                    return Err(refuse("invalid element name"));
+                }
+                if tag
+                    .attributes()
+                    .any(|attribute| attribute.map_or(true, |found| found.value.contains('<')))
+                {
+                    return Err(refuse("malformed attribute"));
+                }
+                if opens_element {
+                    open_elements.push(tag.name().as_ref().to_owned());
+                }
+            }
+            Event::End(tag) => {
+                if open_elements.pop().as_deref() != Some(tag.name().as_ref()) {
+                    return Err(refuse("unbalanced close tag"));
+                }
+            }
+            Event::Text(content) => {
+                if open_elements.is_empty() && !content.trim_ascii().is_empty() {
+                    return Err(refuse("text outside an element"));
+                }
+            }
+            Event::GeneralRef(reference) => {
+                let predefined =
+                    matches!(reference.as_ref(), "amp" | "lt" | "gt" | "quot" | "apos");
+                let numeric = reference.is_char_ref();
+                if open_elements.is_empty() || !(predefined || numeric) {
+                    return Err(refuse("unsupported entity reference"));
+                }
+            }
+            Event::Comment(_) => {}
+            Event::CData(_) => return Err(refuse("CDATA is not allowed")),
+            Event::DocType(_) => return Err(refuse("DOCTYPE is not allowed")),
+            Event::PI(_) | Event::Decl(_) => {
+                return Err(refuse("processing instructions are not allowed"));
+            }
+        }
+    }
+    if !open_elements.is_empty() {
+        return Err(refuse("unclosed element"));
+    }
+    Ok(())
 }
 
 /// Appends `extra` to a tool result's `warning` string, joined with `; `.
@@ -579,6 +677,108 @@ mod tests {
     fn build_config_payload_accepts_xml() {
         let p = build_config_payload("<foo/>".into(), Some("xml")).unwrap();
         assert!(matches!(p, ConfigPayload::Xml(_)));
+    }
+
+    fn xml_refused(text: &str) -> bool {
+        matches!(
+            build_config_payload(text.into(), Some("xml")),
+            Err(JmcpError::Validation(ref msg)) if !msg.contains(text.trim())
+        )
+    }
+
+    #[test]
+    fn xml_payload_refuses_closing_the_wrapper() {
+        assert!(xml_refused("</nc:configuration><x/>"));
+        assert!(xml_refused("<a/></nc:configuration>"));
+        assert!(xml_refused(
+            "</nc:configuration></nc:load-configuration></nc:rpc>"
+        ));
+        assert!(xml_refused("<a></a></a>"));
+        // Balanced overall, but only by closing and reopening the wrapper.
+        assert!(xml_refused("</w><a/><w>"));
+    }
+
+    #[test]
+    fn xml_payload_refuses_end_of_message_delimiter() {
+        assert!(xml_refused("<a>]]>]]></a>"));
+        assert!(xml_refused("<a/>]]>]]>"));
+        assert!(xml_refused("<!-- ]]>]]> --><a/>"));
+        assert!(xml_refused("<a b=\"]]>\"/>"));
+    }
+
+    #[test]
+    fn xml_payload_refuses_delimiter_plus_added_rpc() {
+        assert!(xml_refused(
+            "</nc:configuration></nc:load-configuration></nc:rpc>]]>]]>\
+             <nc:rpc message-id=\"9\"><nc:commit/></nc:rpc>"
+        ));
+        assert!(xml_refused("]]>]]><rpc><commit/></rpc>"));
+    }
+
+    #[test]
+    fn xml_payload_refuses_cdata_and_comment_tricks() {
+        assert!(xml_refused("<a><![CDATA[x]]></a>"));
+        assert!(xml_refused("<a><![CDATA[</nc:configuration>]]></a>"));
+        assert!(xml_refused("<!-- unterminated <a/>"));
+        assert!(xml_refused(
+            "<a><!-- x --></a></nc:configuration><!-- y -->"
+        ));
+        assert!(xml_refused("<!-- a -- b --><a/>"));
+    }
+
+    #[test]
+    fn xml_payload_refuses_markup_that_is_not_plain_elements() {
+        assert!(xml_refused("<?xml version=\"1.0\"?><a/>"));
+        assert!(xml_refused("<a/><?xml version=\"1.0\"?>"));
+        assert!(xml_refused("<?pi x?><a/>"));
+        assert!(xml_refused("<!DOCTYPE a [<!ENTITY e \"x\">]><a>&e;</a>"));
+        assert!(xml_refused("<a>&e;</a>"));
+        assert!(xml_refused("stray text<a/>"));
+        assert!(xml_refused("<a>"));
+        assert!(xml_refused("<a><b></a></b>"));
+        assert!(xml_refused("<a b=\"1\" b=\"2\"/>"));
+        assert!(xml_refused("<a b=1/>"));
+        assert!(xml_refused("<a b=\"</nc:configuration>\"/>"));
+        assert!(xml_refused("<a\0/>"));
+        assert!(xml_refused("<a x=\"y/>"));
+    }
+
+    #[test]
+    fn xml_payload_error_does_not_echo_the_payload() {
+        let Err(JmcpError::Validation(msg)) =
+            build_config_payload("</secret-marker>".into(), Some("xml"))
+        else {
+            panic!("expected a validation error");
+        };
+        assert!(!msg.contains("secret-marker"), "{msg}");
+    }
+
+    #[test]
+    fn xml_payload_accepts_real_config_shapes() {
+        for good in [
+            "",
+            "  \n",
+            "<foo/>",
+            "<configuration><system><host-name>r1</host-name></system></configuration>",
+            "<system><host-name>r1</host-name></system><interfaces><interface><name>ge-0/0/0</name></interface></interfaces>",
+            "<configuration xmlns=\"http://xml.juniper.net/xnm/1.1/xnm\"><a/></configuration>",
+            "<configuration><interfaces><interface operation=\"delete\"><name>ge-0/0/1</name></interface></interfaces></configuration>",
+            "<system delete=\"delete\"/>",
+            "<a><!-- a comment --><b>x &amp; y &lt; z &#38; &quot;q&quot; &apos;</b></a>\n<c/>",
+            "<a b=\"x &gt; y\" c='it\"s'><junos:b xmlns:junos=\"http://xml.juniper.net/junos/*/junos\"/></a>",
+            "<description>a > b ]] c</description>",
+        ] {
+            assert!(
+                build_config_payload(good.into(), Some("xml")).is_ok(),
+                "must stay valid: {good}"
+            );
+        }
+    }
+
+    #[test]
+    fn set_and_text_payloads_are_not_xml_checked() {
+        assert!(build_config_payload("</a>]]>".into(), Some("text")).is_ok());
+        assert!(build_config_payload("set a b ]]>".into(), Some("set")).is_ok());
     }
 
     #[test]

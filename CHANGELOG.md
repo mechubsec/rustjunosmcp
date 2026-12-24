@@ -12,6 +12,17 @@ All notable user-facing changes are recorded here. Format loosely follows
   restart (mechubsec/mecmcp#697). New handshakes get the new pair and open connections
   stay up. If the new pair is unusable the old one keeps serving and an error is logged.
 
+### Fixed
+
+- Security: configuration loads with `config_format: "xml"` (`commit_check_config`,
+  `load_and_commit_config`, `render_and_apply_j2_template` and change sets) now refuse XML
+  that is not a balanced sequence of plain elements. Unmatched close tags, `]]>`, CDATA,
+  DOCTYPE, processing instructions, an XML declaration and undefined entities are refused
+  with a validation error that does not echo the payload, before any device connection.
+  Comments, attributes such as `operation="delete"`, namespaces and several top-level
+  elements are still accepted. `rust-junosmcp-core` now declares `quick-xml`, already in
+  the lockfile.
+
 ### Changed
 
 - Dependency: mecmcp v0.39.1 -> v0.41.0.

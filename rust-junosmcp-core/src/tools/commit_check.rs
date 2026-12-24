@@ -198,6 +198,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn injected_xml_rejected_before_connect() {
+        let inv = inv_with(
+            r#"{"r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let pol = Arc::new(Policy::build(&inv).unwrap());
+        let r = handle(
+            CommitCheckArgs {
+                device: "r1".into(),
+                config_text: "</nc:configuration></nc:load-configuration></nc:rpc>]]>]]><nc:rpc message-id=\"9\"><nc:commit/></nc:rpc>".into(),
+                config_format: "xml".into(),
+                timeout: 5,
+            },
+            dm,
+            pol,
+            false,
+        )
+        .await;
+        assert!(matches!(r, Err(JmcpError::Validation(_))), "got {r:?}");
+    }
+
+    #[tokio::test]
     async fn invalid_format_rejected_before_connect() {
         let inv = inv_with(
             r#"{"r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,

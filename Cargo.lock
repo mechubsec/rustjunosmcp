@@ -3251,6 +3251,7 @@ dependencies = [
  "mecmcp-secret",
  "mecmcp-transport",
  "minijinja",
+ "quick-xml",
  "regex",
  "rmcp",
  "russh",
