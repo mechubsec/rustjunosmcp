@@ -14,7 +14,7 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io/) server for Juniper
 Junos and SRX devices, written in Rust. One `rust-junosmcp` process gives an
-MCP client the core Junos tools and the SRX security workflows (45 tools by
+MCP client the core Junos tools and the SRX security workflows (50 tools by
 default), with per-token device and tool scopes, audit logging, and change
 control for configuration writes. It reads the same `devices.json` inventory as
 [Juniper/junos-mcp-server](https://github.com/Juniper/junos-mcp-server).
@@ -398,5 +398,5 @@ Licensed under [MIT](LICENSE).
     <img src="docs/assets/mechub-mark-light.svg" width="28" alt="">
   </picture><br>
   <sub><code>a mechub project</code> · deterministic decides · the model explains · a human approves<br>
-  <a href="https://github.com/fastrevmd-lab">github.com/fastrevmd-lab</a></sub>
+  <a href="https://github.com/mechubsec">github.com/mechubsec</a></sub>
 </p>

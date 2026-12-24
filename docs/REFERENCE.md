@@ -41,7 +41,7 @@ Drop-in on `devices.json` and the core tools — plus a lot the Python/PyEZ serv
 - **Safer config** — `commit_check_config` (validate, never commit), confirmed commits with auto-rollback, and `discard_candidate` to unstick a dirty candidate.
 - **Device lifecycle** — staged `upgrade_junos` (image → install → reboot → verify), SCP `transfer_file`/`fetch_file`, PFE commands.
 - **Scale & UX** — parallel session-pooled batch (~1.7× faster), `| last N`/`| count` + `max_lines`/`max_bytes` output caps, `router`/`router_name` aliases, Jinja2 templates.
-- **Transport & auth** — streamable-HTTP with per-token router/tool scopes, TLS, and a `Host` allowlist; upstream is stdio-only.
+- **Transport & auth** — streamable-HTTP with per-token router/tool scopes, TLS, and a `Host` allowlist. Upstream also supports streamable-HTTP with bearer tokens; its README describes no per-token scopes.
 - **SRX tools** (enabled by the default `srx` feature) — IDP & Application-ID **signature-package updates** (check/download/install/rollback), chassis-cluster health, license & security-services status, JTAC bundle with secret redaction, read-only security-policy / address-book / application / NAT-rule inspection, and mecfeedmcp dynamic-address feed status.
 
 ## Performance
@@ -82,7 +82,7 @@ Full results, the mock-target overhead numbers, method and reproduction steps:
 > with `rustix`. A malformed token entry also no longer takes the whole store
 > offline at load.
 >
-> Current tool surface: 45 tools by default (28 Junos-only with
+> Current tool surface: 50 tools by default (34 Junos-only with
 > `--no-default-features`). See the
 > [v0.10.0 release notes](https://github.com/mechubsec/rustjunosmcp/releases/tag/v0.10.0)
 > for the authorization changes above.
@@ -941,10 +941,10 @@ The warning is returned as `warning` (direct tools) or `config_authority_warning
 git clone https://github.com/mechubsec/rustjunosmcp.git
 cd RustJunosMCP
 
-# Build the default 45-tool Junos/SRX server with TLS.
+# Build the default 50-tool Junos/SRX server with TLS.
 cargo build --release
 
-# Optional: build the 28-tool Junos-only server without TLS.
+# Optional: build the 34-tool Junos-only server without TLS.
 cargo build --release --no-default-features
 
 # Optional: build Junos-only with TLS.
@@ -978,8 +978,8 @@ the key to silence the warning.
 
 ## Claude Desktop config
 
-One registration exposes every tool enabled in the built binary (45 with the
-default `srx` feature, or 28 in a Junos-only build):
+One registration exposes every tool enabled in the built binary (50 with the
+default `srx` feature, or 34 in a Junos-only build):
 
 ```json
 {
@@ -1690,8 +1690,12 @@ kill -HUP <pid>
 ```
 
 `SIGHUP` reloads the token store and the inventory and reopens the audit log. It
-does **not** reload the TLS certificate or key: after renewing them, restart the
-server (https://github.com/mechubsec/mecmcp/issues/697 tracks reload on `SIGHUP`).
+also reloads the listener's TLS certificate and key (`--tls-cert`/`--tls-key`):
+after renewing them, send `SIGHUP`; no restart is needed. New handshakes get the
+new pair and open connections stay up. If the new pair is unusable the old one
+keeps serving and an error is logged. The key must still be mode `0600` and
+owned by the service user or root, and a symlinked file is refused, so point the
+flags at real files rather than at certbot's `live/` symlinks.
 
 ### Refusal matrix
 
