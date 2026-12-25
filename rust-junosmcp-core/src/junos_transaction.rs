@@ -1278,10 +1278,10 @@ impl ConfirmSession for crate::device_manager::PooledDevice {
 }
 
 /// A refusal to confirm. Every one says the same two things: nothing was
-/// committed, and the rollback timer is still running.
+/// committed, and any rollback timer is still running.
 fn confirm_refused(router: &str, reason: &str) -> JmcpError {
     JmcpError::Validation(format!(
-        "confirm refused on '{router}': {reason}. Nothing was committed and the \
+        "confirm refused on '{router}': {reason}. Nothing was committed, and any \
          commit-confirmed rollback timer is still running"
     ))
 }
