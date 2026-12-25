@@ -160,10 +160,11 @@ fn apply(
             *level = Some(path);
         }
         verb if PATH_VERBS.contains(&verb) => {
-            if arguments.is_empty() {
+            let mut path = base.ok_or("it follows `exit` or `top <command>`")?;
+            // A bare `delete` removes the whole current level.
+            if arguments.is_empty() && (verb != "delete" || path.is_empty()) {
                 return Err("the statement has no path");
             }
-            let mut path = base.ok_or("it follows `exit` or `top <command>`")?;
             path.extend_from_slice(arguments);
             out.push(Statement {
                 line_number,
@@ -258,8 +259,11 @@ fn split_statements(line: &str) -> Result<Vec<Vec<Piece>>, &'static str> {
     let mut token = String::new();
     let mut in_token = false;
     let mut quoted = false;
+    // An unquoted `[` inside the current word (`b[0]`), whose `]` is literal.
+    let mut bracket_in_word = false;
     let mut chars = line.chars().peekable();
     while let Some(ch) = chars.next() {
+        bracket_in_word &= in_token;
         let ends_token = |next: Option<&char>| {
             next.is_none_or(|next| next.is_whitespace() || matches!(next, ';' | '\r' | ']'))
         };
@@ -273,7 +277,7 @@ fn split_statements(line: &str) -> Result<Vec<Vec<Piece>>, &'static str> {
             }
             _ if quoted => token.push(ch),
             '[' if !in_token => pieces.push(Piece::Open),
-            ']' if !token.contains('[') && ends_token(chars.peek()) => {
+            ']' if !bracket_in_word && ends_token(chars.peek()) => {
                 if in_token {
                     pieces.push(Piece::Word(std::mem::take(&mut token)));
                     in_token = false;
@@ -296,6 +300,7 @@ fn split_statements(line: &str) -> Result<Vec<Vec<Piece>>, &'static str> {
                 }
             }
             _ => {
+                bracket_in_word |= ch == '[';
                 token.push(ch);
                 in_token = true;
             }
@@ -412,6 +417,23 @@ mod tests {
         assert_eq!(texts(r#"set a "[" b "]""#), ["set a [ b ]"]);
         assert_eq!(texts("set a [ \"x y\" z ]"), [r#"set a "x y""#, "set a z"]);
         assert_eq!(texts("set a b[0] c"), ["set a b[0] c"]);
+        // Brackets inside a quoted element do not hide the closing one.
+        assert_eq!(
+            texts(r#"set a members [ "^65000:[0-9]+$"]"#),
+            ["set a members ^65000:[0-9]+$"]
+        );
+    }
+
+    #[test]
+    fn a_bare_delete_removes_the_current_level() {
+        assert_eq!(
+            texts("edit protocols bgp\ndelete"),
+            ["delete protocols bgp"]
+        );
+        // At the root it would remove everything; after `up` it is unknown.
+        assert!(resolve("delete").is_err());
+        assert!(resolve("edit a b\nup\ndelete").is_err());
+        assert!(resolve("edit a b\nset").is_err());
     }
 
     #[test]
