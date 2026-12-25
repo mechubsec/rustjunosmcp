@@ -24,10 +24,18 @@ pub enum Structure {
 #[must_use]
 pub fn requested_structure(command: &str) -> Option<Structure> {
     command.split('|').skip(1).find_map(|stage| {
-        match stage.split_whitespace().collect::<Vec<_>>().as_slice() {
-            ["display", "json"] => Some(Structure::Json),
-            ["display", "xml", ..] => Some(Structure::Xml),
-            _ => None,
+        let mut words = stage.split_whitespace();
+        // Junos accepts any unambiguous prefix of a pipe keyword.
+        if !"display".starts_with(words.next()?) {
+            return None;
+        }
+        let format = words.next()?;
+        if "json".starts_with(format) {
+            Some(Structure::Json)
+        } else if "xml".starts_with(format) {
+            Some(Structure::Xml)
+        } else {
+            None
         }
     })
 }
@@ -70,8 +78,9 @@ pub fn drop_trailing_commas(text: &str) -> String {
 /// line scan, because command output may be legitimate text that begins with
 /// `{` or `[` (a `{master:0}` banner). The exception is when `required` says
 /// the caller asked the device for that format: a reply that should have been
-/// structured and cannot be parsed is withheld, since the line scan cannot see
-/// values protected by their parent key.
+/// structured and cannot be parsed is withheld wherever the structure starts,
+/// since the line scan cannot see values protected by their parent key. A plain
+/// message with no JSON or XML in it still reaches the caller.
 ///
 /// # Errors
 ///
@@ -81,13 +90,6 @@ pub fn redact_device_output(
     raw: &str,
     required: Option<Structure>,
 ) -> Result<String, crate::error::JmcpError> {
-    let withheld = || {
-        crate::error::JmcpError::Validation(
-            "the device's structured output could not be parsed, so it cannot be redacted \
-             reliably and was withheld; retry without `| display json` or `| display xml`"
-                .into(),
-        )
-    };
     let unwrapped = crate::helpers::strip_json_output_wrapper(raw);
     let body = unwrapped.as_deref().unwrap_or(raw);
     let trimmed = body.trim_start();
@@ -101,18 +103,25 @@ pub fn redact_device_output(
         {
             return Ok(pretty);
         }
-        if required == Some(Structure::Json) {
-            return Err(withheld());
-        }
-    } else if required == Some(Structure::Json) && trimmed.starts_with('<') {
-        return Err(withheld());
     }
-    if trimmed.starts_with('<') {
-        match mecmcp_redact::junos::redact_xml(raw) {
-            Ok(redacted) => return Ok(redacted),
-            Err(_) if required == Some(Structure::Xml) => return Err(withheld()),
-            Err(_) => {}
-        }
+    // XML around a JSON reply would hide the JSON's own keys from the redactor.
+    if required != Some(Structure::Json)
+        && trimmed.starts_with('<')
+        && let Ok(redacted) = mecmcp_redact::junos::redact_xml(raw)
+    {
+        return Ok(redacted);
+    }
+    let holds_structure = match required {
+        Some(Structure::Json) => body.contains(['{', '"', '<']),
+        Some(Structure::Xml) => body.contains('<'),
+        None => false,
+    };
+    if holds_structure {
+        return Err(crate::error::JmcpError::Validation(
+            "the device's structured output could not be parsed, so it cannot be redacted \
+             reliably and was withheld; retry without `| display json` or `| display xml`"
+                .into(),
+        ));
     }
     Ok(redact_junos_text(raw))
 }
@@ -145,6 +154,42 @@ mod tests {
     }
 
     #[test]
+    fn requested_structure_behind_other_text_is_withheld() {
+        for (body, structure) in [
+            (
+                "warning: x\n{\"community\":[{\"name\":\"s3cretCommunity\"}]}",
+                Structure::Json,
+            ),
+            ("\"name\" : \"s3cretCommunity\"", Structure::Json),
+            (
+                "node0:\n<community><name>s3cretCommunity</name></community>",
+                Structure::Xml,
+            ),
+        ] {
+            assert!(
+                redact_device_output(body, Some(structure)).is_err(),
+                "{body}"
+            );
+        }
+        // A plain message carries no structure, so the caller still sees it.
+        let message = "error: configuration database locked";
+        for structure in [Structure::Json, Structure::Xml] {
+            assert_eq!(
+                redact_device_output(message, Some(structure)).unwrap(),
+                message
+            );
+        }
+    }
+
+    #[test]
+    fn json_envelope_text_is_xml_decoded() {
+        let reply =
+            "<json-output>{&quot;description&quot;: \"R&amp;D &lt;uplink&gt;\"}</json-output>";
+        let out = redact_device_output(reply, Some(Structure::Json)).unwrap();
+        assert!(out.contains("R&D <uplink>"), "{out}");
+    }
+
+    #[test]
     fn text_starting_with_a_brace_is_still_line_scanned() {
         let banner = "{master:0}\nroot@lab> show version\nModel: vsrx";
         let out = redact_device_output(banner, None).unwrap();
@@ -162,6 +207,12 @@ mod tests {
             Some(Structure::Xml)
         );
         assert_eq!(requested_structure("show x | match \"display json\""), None);
+        // Junos accepts abbreviated pipe keywords.
+        assert_eq!(
+            requested_structure("show x | disp j"),
+            Some(Structure::Json)
+        );
+        assert_eq!(requested_structure("show x | display set"), None);
     }
 
     /// Vetted non-secret `session` text from #579 (and the config keywords).
