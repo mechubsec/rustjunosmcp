@@ -12,6 +12,13 @@ All notable user-facing changes are recorded here. Format loosely follows
   restart (mechubsec/mecmcp#697). New handshakes get the new pair and open connections
   stay up. If the new pair is unusable the old one keeps serving and an error is logged.
 
+### Fixed
+
+- The configuration path check no longer refuses `set routing-instances X route-distinguisher
+  65000:100` or destination and static NAT `match destination-address <prefix>` (also
+  `destination-address-name`, `static-nat prefix` and `prefix-name`) on an exact catalog
+  match: the CLI writes those container values without their schema leaf keyword (#793).
+
 ### Changed
 
 - Dependency: mecmcp v0.39.1 -> v0.41.0.

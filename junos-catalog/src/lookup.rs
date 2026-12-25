@@ -197,6 +197,14 @@ const POSITIONAL_LEAVES: &[&str] = &[
     "ipaddr",
     "pool-name",
     "source",
+    // Documented CLI forms, not yet field-verified: `route-distinguisher
+    // 65000:100`, destination and static NAT `match destination-address
+    // 198.51.100.10/32`, `static-nat prefix 192.0.2.10/32`.
+    "rd-type",
+    "dst-addr",
+    "dst-addr-name",
+    "addr-prefix",
+    "addr-prefix-name",
 ];
 
 /// Whether `value` fits a leaf type: any value unless it is an enumeration
