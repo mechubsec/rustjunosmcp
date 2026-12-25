@@ -1527,7 +1527,7 @@
   },
   "list_junos_change_sets": {
     "name": "list_junos_change_sets",
-    "description": "List change sets, optionally filtered by device. Returns all change sets (planned, approved, applied, expired, failed) across devices in scope, or for a single device if specified. Provides the recovery path when an expired change set blocks creating a new one.",
+    "description": "List change sets, optionally filtered by device. Returns all change sets (planned, approved, applied, expired, failed) across devices in scope, or for a single device if specified. Provides the recovery path when an expired change set blocks creating a new one. Change sets for devices outside the token's scope are omitted, and staged actions are returned only to a token that may create or approve change sets, when the server runs with --web-enabled-approver (otherwise `action_count` is returned instead).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "allOf": [

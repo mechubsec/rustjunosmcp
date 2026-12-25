@@ -2507,11 +2507,9 @@ impl JmcpHandler {
             .await;
         }
 
-        let result = if self.web_enabled_approver {
-            changeset::get_change_set_status_with_actions(args, self.coordinator.clone()).await
-        } else {
-            changeset::get_change_set_status(args, self.coordinator.clone()).await
-        };
+        let access = changeset::ChangeSetAccess::for_caller(ctx, self.web_enabled_approver);
+        let result =
+            changeset::get_change_set_status_for(args, self.coordinator.clone(), &access).await;
         match &result {
             Ok(_) => audit.succeed(),
             Err(e) => fail_redacted(&mut audit, e.audit_kind(), e),
@@ -2521,7 +2519,7 @@ impl JmcpHandler {
 
     #[tool(
         name = "list_junos_change_sets",
-        description = "List change sets, optionally filtered by device. Returns all change sets (planned, approved, applied, expired, failed) across devices in scope, or for a single device if specified. Provides the recovery path when an expired change set blocks creating a new one."
+        description = "List change sets, optionally filtered by device. Returns all change sets (planned, approved, applied, expired, failed) across devices in scope, or for a single device if specified. Provides the recovery path when an expired change set blocks creating a new one. Change sets for devices outside the token's scope are omitted, and staged actions are returned only to a token that may create or approve change sets, when the server runs with --web-enabled-approver (otherwise `action_count` is returned instead)."
     )]
     async fn list_junos_change_sets(
         &self,
@@ -2542,13 +2540,13 @@ impl JmcpHandler {
             audit.deny("tool_scope");
             return Self::scope_to_call_result(e);
         }
-        // Device-scope check is inside the tool implementation: it filters the
-        // results to only include devices in the caller's inventory, which is
-        // already scoped. So an out-of-scope device in the filter simply returns
-        // zero records rather than an error.
-
+        // Device scope is applied inside the tool: records for devices outside
+        // the caller's scope are dropped, so an out-of-scope device in the
+        // filter returns zero records rather than an error.
+        let access = changeset::ChangeSetAccess::for_caller(ctx, self.web_enabled_approver);
         let result =
-            changeset::list_change_sets(args, self.coordinator.clone(), self.dm.clone()).await;
+            changeset::list_change_sets(args, self.coordinator.clone(), self.dm.clone(), &access)
+                .await;
         match &result {
             Ok(_) => audit.succeed(),
             Err(e) => fail_redacted(&mut audit, e.audit_kind(), e),

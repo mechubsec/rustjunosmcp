@@ -14,6 +14,13 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Fixed
 
+- Security (**behaviour change**): `list_junos_change_sets` now applies the token's device
+  scope: change sets for devices outside it, or any of whose targets are outside it, are
+  no longer listed. Staged actions (and `preview`) are returned, by this tool and by
+  `get_junos_change_set_status`, only when the server runs with `--web-enabled-approver`
+  **and** the token may create or approve change sets; a read-only token gets
+  `action_count` instead. Previously the list tool returned every stored change set,
+  staged configuration included, to any token allowed to call it.
 - Security (**behaviour change**): `confirm_commit` and `confirm_junos_change_set` no longer
   commit whatever the shared candidate holds. They take the candidate lock and refuse,
   leaving the rollback timer running, if the candidate differs from the running
