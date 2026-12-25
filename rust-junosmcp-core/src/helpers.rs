@@ -237,9 +237,16 @@ pub fn strip_config_xml_wrapper(raw: &str) -> String {
         rest = &body[end + CLOSE.len()..];
     }
     if !found {
-        return raw.trim().to_string();
+        return strip_json_output_wrapper(raw).unwrap_or_else(|| raw.trim().to_string());
     }
     out.trim().to_string()
+}
+
+/// The JSON text inside Junos's `<json-output>` envelope (`| display json`),
+/// or `None` when `raw` has no such element.
+fn strip_json_output_wrapper(raw: &str) -> Option<String> {
+    let body = &raw[raw.find("<json-output>")? + "<json-output>".len()..];
+    Some(body[..body.rfind("</json-output>")?].trim().to_string())
 }
 
 /// Maximum allowed length for user-supplied text fields (1 MB).

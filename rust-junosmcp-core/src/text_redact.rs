@@ -10,6 +10,30 @@ pub fn redact_junos_text(input: &str) -> String {
     mecmcp_redact::junos::redact_text(input)
 }
 
+/// Redact raw device output of unknown shape: JSON and XML structurally, so
+/// a value protected only by its parent key (an SNMP community) is caught,
+/// anything else as text. Anything that fails to parse falls back to the line
+/// scan. Run on the whole output, before any pipe filter or size cap can cut
+/// away the context a redactor needs (GHSA-65vm).
+#[must_use]
+pub fn redact_device_output(raw: &str) -> String {
+    let trimmed = raw.trim_start();
+    if trimmed.starts_with(['{', '['])
+        && let Ok(mut value) = serde_json::from_str::<serde_json::Value>(raw)
+    {
+        mecmcp_redact::junos::redact_json_value(&mut value);
+        if let Ok(pretty) = serde_json::to_string_pretty(&value) {
+            return pretty;
+        }
+    }
+    if trimmed.starts_with('<')
+        && let Ok(redacted) = mecmcp_redact::junos::redact_xml(raw)
+    {
+        return redacted;
+    }
+    redact_junos_text(raw)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

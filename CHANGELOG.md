@@ -14,6 +14,17 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Fixed
 
+- Security (**behaviour change**): command and RPC output is now redacted before
+  `max_lines`, `max_bytes`, `tail` and the `| match`, `| except`, `| last` and `| count`
+  filters are applied, in `execute_junos_command`, `execute_junos_command_batch`,
+  `execute_junos_rpc` and `execute_junos_pfe_command`. Previously a cut or filter could
+  leave a secret's value without the keyword that identified it, and `| match` could be
+  used to test guesses against unredacted text. Filters the device itself honours still
+  run first. `get_junos_config` with `format: json` now unwraps Junos's `<json-output>`
+  envelope so the JSON is redacted structurally (SNMP community names were returned in
+  clear), and returns an error instead of a line-scanned body if the JSON cannot be
+  parsed (trailing commas, which Junos emits with `inherit`, are tolerated). Line counts
+  for JSON and XML output now follow the redacted, re-serialised text.
 - Security (**behaviour change**): `list_junos_change_sets` now applies the token's device
   scope: change sets for devices outside it, or any of whose targets are outside it, are
   no longer listed. Staged actions (and `preview`) are returned, by this tool and by
