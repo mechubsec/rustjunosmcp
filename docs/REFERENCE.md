@@ -272,7 +272,10 @@ traceable after the fact.
 **To confirm** a pending window (cancel the scheduled auto-rollback), call
 the `confirm_commit` tool with the device name — it sends the confirming
 commit the same way `confirm_junos_change_set` does for the change-set
-path. A commit check or commit made against the candidate would also
+path. Both take the candidate lock first and refuse, leaving the rollback
+timer running, if no commit confirmed is pending or if anyone has uncommitted
+edits in the candidate (a plain commit would publish them); have them commit or
+discard, then confirm again before the timer expires. A commit check or commit made against the candidate would also
 confirm it silently, so while a window is open `commit_check_config`,
 `load_and_commit_config`, `render_and_apply_j2_template`, `rollback_config`
 (when it commits) and `apply_junos_change_set` refuse with

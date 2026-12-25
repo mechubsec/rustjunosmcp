@@ -14,6 +14,13 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Fixed
 
+- Security (**behaviour change**): `confirm_commit` and `confirm_junos_change_set` no longer
+  commit whatever the shared candidate holds. They take the candidate lock and refuse,
+  leaving the rollback timer running, if the candidate differs from the running
+  configuration, if no commit confirmed is pending, or (change sets) if the operation is
+  already settled or the pending commit was made by a different apply. Previously
+  `confirm_commit` with nothing pending was a silent no-op commit; it is now refused.
+  A refused confirm never discards anyone's uncommitted edits.
 - Security: configuration loads with `config_format: "xml"` (`commit_check_config`,
   `load_and_commit_config`, `render_and_apply_j2_template` and change sets) now refuse XML
   that is not a balanced sequence of plain elements. Unmatched close tags, `]]>`, CDATA,

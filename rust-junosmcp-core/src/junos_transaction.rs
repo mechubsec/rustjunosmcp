@@ -1205,44 +1205,168 @@ impl DeviceTransaction for JunosTransaction {
         _operation_id: &str,
         attribution: &Attribution,
     ) -> Result<CommitOutcome, Self::Error> {
-        // Issue a second <commit/> with a comment that references the confirmed
-        // commit and applies the attribution. This is the NEW primitive that does
-        // not currently exist: a plain commit (no candidate changes). We'll use
-        // the existing commit_with_comment for now, which is safe because a
-        // confirming commit against an empty candidate is a no-op with a logged
-        // comment.
-        let mut dev = self.device_manager.open(&self.router).await?;
-        let mut cfg = dev.config()?;
-
-        let comment = format!("Confirming commit: {}", format_attribution(attribution));
-
-        let outcome = match cfg.commit_with_comment(&comment).await {
-            Ok(()) => CommitOutcome::Reconciled {
-                succeeded: true,
-                job_id: None,
-                details: Some("confirming commit succeeded".into()),
-            },
-            Err(error) => CommitOutcome::Reconciled {
-                succeeded: false,
-                job_id: None,
-                details: Some(error.to_string()),
-            },
-        };
-
-        // No lock is taken on this path, and `commit_with_comment` leaves the
-        // candidate flagged dirty, so the session carries an armed
-        // `<discard-changes/>`. Close it now rather than letting it sit in the
-        // pool with that discard pending against a candidate anyone may write
-        // (#316). A close failure does not change the commit's outcome.
-        if let Err(close_error) = dev.close_in_place().await {
-            tracing::warn!(
-                router = %self.router,
-                close_error = %close_error,
-                "failed to close session after confirming commit"
-            );
-        }
-        Ok(outcome)
+        self.confirm_pending_commit(attribution, None).await
     }
+}
+
+impl JunosTransaction {
+    /// Send the confirming commit for a pending commit confirmed, under the
+    /// candidate lock and only if nothing else is waiting in the candidate.
+    ///
+    /// `applied_request_id` is the request id the pending commit must carry in
+    /// its comment (the apply that opened the window); `None` accepts any
+    /// pending commit confirmed, as `confirm_commit` has no record to compare.
+    ///
+    /// # Errors
+    ///
+    /// A refusal, which commits nothing and leaves the rollback timer running.
+    pub async fn confirm_pending_commit(
+        &self,
+        attribution: &Attribution,
+        applied_request_id: Option<&str>,
+    ) -> Result<CommitOutcome, JmcpError> {
+        let mut dev = self.device_manager.open(&self.router).await?;
+        // Closed, never pooled, unless the release below proves it clean.
+        dev.prevent_reuse();
+        let comment = format!("Confirming commit: {}", format_attribution(attribution));
+        confirm_under_lock(&mut dev, &self.router, &comment, applied_request_id).await
+    }
+}
+
+/// The device session a confirming commit runs on.
+///
+/// A trait so the order of the checks, and that nothing but the confirming
+/// commit ever writes, can be tested without a device.
+#[async_trait]
+pub(crate) trait ConfirmSession {
+    async fn lock(&mut self) -> Result<(), JmcpError>;
+    async fn commit_log(&mut self) -> Result<String, JmcpError>;
+    /// Candidate-versus-running diff; empty when they are identical.
+    async fn diff(&mut self) -> Result<String, JmcpError>;
+    async fn commit_with_comment(&mut self, comment: &str) -> Result<(), JmcpError>;
+    /// Give up the lock taken by `lock`, closing the session if it is dirty.
+    async fn release(&mut self);
+}
+
+#[async_trait]
+impl ConfirmSession for crate::device_manager::PooledDevice {
+    async fn lock(&mut self) -> Result<(), JmcpError> {
+        self.config()?.lock().await.map_err(Into::into)
+    }
+
+    async fn commit_log(&mut self) -> Result<String, JmcpError> {
+        self.cli("show system commit").await.map_err(Into::into)
+    }
+
+    async fn diff(&mut self) -> Result<String, JmcpError> {
+        let diff = self.config()?.diff().await?;
+        Ok(diff.unwrap_or_default())
+    }
+
+    async fn commit_with_comment(&mut self, comment: &str) -> Result<(), JmcpError> {
+        self.config()?
+            .commit_with_comment(comment)
+            .await
+            .map_err(Into::into)
+    }
+
+    async fn release(&mut self) {
+        if let Err(error) = self.release_lock().await {
+            tracing::warn!(error = %error, "failed to release the lock after a confirming commit");
+        }
+    }
+}
+
+/// A refusal to confirm. Every one says the same two things: nothing was
+/// committed, and the rollback timer is still running.
+fn confirm_refused(router: &str, reason: &str) -> JmcpError {
+    JmcpError::Validation(format!(
+        "confirm refused on '{router}': {reason}. Nothing was committed and the \
+         commit-confirmed rollback timer is still running"
+    ))
+}
+
+/// Confirm a pending commit confirmed under the candidate lock.
+///
+/// A plain commit publishes whatever the shared candidate holds, so it is only
+/// sent when the candidate equals the running configuration. Every check is a
+/// read: a `commit check` would itself confirm the pending commit on Junos, and
+/// a refused lock is never followed by a discard, because that would destroy
+/// the edits that caused the refusal (#316).
+pub(crate) async fn confirm_under_lock<S: ConfirmSession>(
+    session: &mut S,
+    router: &str,
+    comment: &str,
+    applied_request_id: Option<&str>,
+) -> Result<CommitOutcome, JmcpError> {
+    if let Err(error) = session.lock().await {
+        return Err(confirm_refused(
+            router,
+            &format!(
+                "the candidate is locked or has uncommitted edits ({error}). Ask whoever is \
+                 editing to commit or discard, then confirm again before the timer expires"
+            ),
+        ));
+    }
+    let outcome = confirm_locked(session, router, comment, applied_request_id).await;
+    session.release().await;
+    outcome
+}
+
+async fn confirm_locked<S: ConfirmSession>(
+    session: &mut S,
+    router: &str,
+    comment: &str,
+    applied_request_id: Option<&str>,
+) -> Result<CommitOutcome, JmcpError> {
+    let log = session.commit_log().await.map_err(|error| {
+        confirm_refused(router, &format!("cannot read the commit log ({error})"))
+    })?;
+    let Some(newest) =
+        crate::commit_attribution::parse_newest_entry(&log).filter(|entry| entry.pending_confirm)
+    else {
+        return Err(confirm_refused(
+            router,
+            "no commit confirmed is pending on the device (already confirmed or rolled back)",
+        ));
+    };
+    if let Some(request_id) = applied_request_id {
+        let ours = newest
+            .comment
+            .as_deref()
+            .is_some_and(|text| text.contains(&format!("request.id={request_id}")));
+        if !ours {
+            return Err(confirm_refused(
+                router,
+                "the pending commit confirmed was not made by this change set",
+            ));
+        }
+    }
+    let diff = session.diff().await.map_err(|error| {
+        confirm_refused(
+            router,
+            &format!("cannot compare candidate and running ({error})"),
+        )
+    })?;
+    if !diff.trim().is_empty() {
+        return Err(confirm_refused(
+            router,
+            "the candidate has uncommitted edits that a commit would publish. Have them \
+             committed or discarded, then confirm again before the timer expires",
+        ));
+    }
+    Ok(match session.commit_with_comment(comment).await {
+        Ok(()) => CommitOutcome::Reconciled {
+            succeeded: true,
+            job_id: None,
+            details: Some("confirming commit succeeded".into()),
+        },
+        Err(error) => CommitOutcome::Reconciled {
+            succeeded: false,
+            job_id: None,
+            details: Some(error.to_string()),
+        },
+    })
 }
 
 /// Normalise candidate configuration XML for deterministic fingerprinting.
@@ -1701,6 +1825,144 @@ fn format_attribution(attribution: &Attribution) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::commit_attribution::tests::{CONFIRMED_LOG, PENDING_LOG};
+
+    /// Records every call so a test can assert the order and what never ran.
+    struct FakeSession {
+        events: Vec<&'static str>,
+        lock_error: Option<&'static str>,
+        log: String,
+        diff: String,
+        commit_fails: bool,
+    }
+
+    impl FakeSession {
+        fn pending(log: &str) -> Self {
+            Self {
+                events: Vec::new(),
+                lock_error: None,
+                log: log.to_owned(),
+                diff: String::new(),
+                commit_fails: false,
+            }
+        }
+    }
+
+    #[async_trait]
+    impl ConfirmSession for FakeSession {
+        async fn lock(&mut self) -> Result<(), JmcpError> {
+            self.events.push("lock");
+            match self.lock_error {
+                Some(reason) => Err(JmcpError::Validation(reason.into())),
+                None => Ok(()),
+            }
+        }
+        async fn commit_log(&mut self) -> Result<String, JmcpError> {
+            self.events.push("commit_log");
+            Ok(self.log.clone())
+        }
+        async fn diff(&mut self) -> Result<String, JmcpError> {
+            self.events.push("diff");
+            Ok(self.diff.clone())
+        }
+        async fn commit_with_comment(&mut self, _comment: &str) -> Result<(), JmcpError> {
+            self.events.push("commit");
+            if self.commit_fails {
+                return Err(JmcpError::Validation("rejected".into()));
+            }
+            Ok(())
+        }
+        async fn release(&mut self) {
+            self.events.push("release");
+        }
+    }
+
+    fn refusal_text(result: Result<CommitOutcome, JmcpError>) -> String {
+        result.expect_err("must be refused").to_string()
+    }
+
+    #[tokio::test]
+    async fn confirm_commits_once_under_the_lock_when_the_candidate_is_clean() {
+        let mut session = FakeSession::pending(PENDING_LOG);
+        let outcome = confirm_under_lock(&mut session, "r1", "c", None)
+            .await
+            .unwrap();
+        assert!(matches!(
+            outcome,
+            CommitOutcome::Reconciled {
+                succeeded: true,
+                ..
+            }
+        ));
+        assert_eq!(
+            session.events,
+            ["lock", "commit_log", "diff", "commit", "release"]
+        );
+    }
+
+    #[tokio::test]
+    async fn confirm_refuses_without_committing_when_the_lock_is_refused() {
+        let mut session = FakeSession::pending(PENDING_LOG);
+        session.lock_error = Some("configuration database modified");
+        let text = refusal_text(confirm_under_lock(&mut session, "r1", "c", None).await);
+        assert_eq!(
+            session.events,
+            ["lock"],
+            "no commit, no release, no discard"
+        );
+        assert!(text.contains("rollback timer is still running"), "{text}");
+        assert!(text.contains("commit or discard"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn confirm_refuses_when_the_candidate_has_edits() {
+        let mut session = FakeSession::pending(PENDING_LOG);
+        session.diff = "[edit]\n+  system { host-name x; }".into();
+        let text = refusal_text(confirm_under_lock(&mut session, "r1", "c", None).await);
+        assert_eq!(session.events, ["lock", "commit_log", "diff", "release"]);
+        assert!(text.contains("rollback timer is still running"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn confirm_refuses_when_nothing_is_pending() {
+        let mut session = FakeSession::pending(CONFIRMED_LOG);
+        let text = refusal_text(confirm_under_lock(&mut session, "r1", "c", None).await);
+        assert_eq!(session.events, ["lock", "commit_log", "release"]);
+        assert!(text.contains("no commit confirmed is pending"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn confirm_refuses_a_pending_commit_made_by_another_request() {
+        let log = "0   2026-11-10 23:57:00 UTC by netconf via netconf commit confirmed, rollback in 3mins\n    other request.id=bbbb\n    rollback pending\n";
+        let mut session = FakeSession::pending(log);
+        let text = refusal_text(confirm_under_lock(&mut session, "r1", "c", Some("aaaa")).await);
+        assert!(!session.events.contains(&"commit"));
+        assert!(text.contains("not made by this change set"), "{text}");
+
+        let mut session = FakeSession::pending(log);
+        confirm_under_lock(&mut session, "r1", "c", Some("bbbb"))
+            .await
+            .unwrap();
+        assert!(session.events.contains(&"commit"));
+    }
+
+    #[tokio::test]
+    async fn a_rejected_confirming_commit_is_reported_and_the_lock_released() {
+        let mut session = FakeSession::pending(PENDING_LOG);
+        session.commit_fails = true;
+        let outcome = confirm_under_lock(&mut session, "r1", "c", None)
+            .await
+            .unwrap();
+        assert!(matches!(
+            outcome,
+            CommitOutcome::Reconciled {
+                succeeded: false,
+                ..
+            }
+        ));
+        assert_eq!(session.events.last(), Some(&"release"));
+    }
+
     use super::*;
 
     /// A transaction over an empty inventory. Every test using this asserts on

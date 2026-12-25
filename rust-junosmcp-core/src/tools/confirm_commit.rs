@@ -11,10 +11,9 @@
 //! change-set path (MEC-45).
 //!
 //! There is no server-side record of "is a window actually open" for this
-//! path — Junos is the source of truth. Calling this with no window open is a
-//! harmless no-op commit, mirroring `upgrade_junos`'s own device-side check
-//! (`commit_confirmed_active`) rather than a second, possibly-stale copy of
-//! the same state.
+//! path — Junos is the source of truth. The confirm takes the candidate lock,
+//! requires a pending commit confirmed and a candidate equal to the running
+//! configuration, and refuses otherwise, leaving the rollback timer running.
 
 use crate::device_manager::DeviceManager;
 use crate::error::JmcpError;

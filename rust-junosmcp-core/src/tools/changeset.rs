@@ -1617,6 +1617,22 @@ pub async fn confirm_change_set(
         )));
     };
 
+    // A settled record (rolled back, discarded, already confirmed) can keep its
+    // deadline; confirming from it would cancel whichever window is open now.
+    if record.state.terminal() {
+        return Err(JmcpError::Validation(format!(
+            "operation {} is already {}; there is nothing to confirm",
+            args.operation_id,
+            record.state.as_str()
+        )));
+    }
+    let Some(applied_request_id) = record.attribution.as_ref().map(|a| a.request_id.clone()) else {
+        return Err(JmcpError::Validation(format!(
+            "operation {} has no recorded apply request, so its pending commit cannot be identified",
+            args.operation_id
+        )));
+    };
+
     // Report an expired window rather than issuing a confirming commit that
     // would land on whatever the device rolled back to. The operator needs to
     // know the change is already gone.
@@ -1634,7 +1650,7 @@ pub async fn confirm_change_set(
 
     let transaction = JunosTransaction::new(dm.clone(), args.device.clone());
     let outcome = transaction
-        .confirm_commit(&args.operation_id, &attribution)
+        .confirm_pending_commit(&attribution, Some(&applied_request_id))
         .await?;
 
     use mecmcp_changeset::CommitOutcome;
@@ -2968,6 +2984,43 @@ mod tests {
             .await;
 
         assert!(matches!(r, Err(JmcpError::UnknownRouter(_))));
+    }
+
+    /// A settled operation keeps its deadline; confirming from it must refuse
+    /// before any device is contacted (the inventory host is unroutable).
+    #[tokio::test]
+    async fn confirm_refuses_a_settled_operation_that_kept_its_deadline() {
+        let inv = inv_with(
+            r#"{"vsrx-ci":{"ip":"127.0.0.1","port":1,"username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv));
+        let state_dir = TempDir::new().unwrap();
+        let coordinator = test_coordinator(&state_dir);
+        let operation_id = hex_id("0e");
+        coordinator
+            .insert(OperationRecord {
+                state: LifecycleState::Discarded,
+                rollback_deadline_unix: Some(u64::MAX),
+                ..validated_operation(&operation_id)
+            })
+            .await
+            .unwrap();
+
+        let result = confirm_change_set(
+            ConfirmChangeSetArgs {
+                operation_id,
+                device: DEVICE.into(),
+            },
+            dm,
+            coordinator,
+            test_attribution(OWNER),
+        )
+        .await;
+
+        let text = result
+            .expect_err("a discarded operation cannot be confirmed")
+            .to_string();
+        assert!(text.contains("nothing to confirm"), "{text}");
     }
 
     fn test_coordinator(state_dir: &TempDir) -> Arc<ChangesetCoordinator> {

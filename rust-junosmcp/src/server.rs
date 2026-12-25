@@ -1674,7 +1674,7 @@ impl JmcpHandler {
 
     #[tool(
         name = "confirm_commit",
-        description = "Send the confirming commit for a commit-confirmed window opened by load_and_commit_config, rollback_config, or render_and_apply_j2_template (not apply_junos_change_set — use confirm_junos_change_set for that). Cancels the device's pending automatic rollback. A harmless no-op commit if no window is open."
+        description = "Send the confirming commit for a commit-confirmed window opened by load_and_commit_config, rollback_config, or render_and_apply_j2_template (not apply_junos_change_set — use confirm_junos_change_set for that). Cancels the device's pending automatic rollback. Refused, with the rollback timer left running, if no window is pending or if anyone has uncommitted edits in the candidate."
     )]
     async fn confirm_commit(
         &self,
@@ -2372,7 +2372,7 @@ impl JmcpHandler {
 
     #[tool(
         name = "confirm_junos_change_set",
-        description = "Confirm a provisional commit made with confirm_timeout_mins, cancelling the device's automatic rollback. Must be called by the principal that applied the change set, before the rollback deadline returned by apply_junos_change_set."
+        description = "Confirm a provisional commit made with confirm_timeout_mins, cancelling the device's automatic rollback. Must be called by the principal that applied the change set, before the rollback deadline returned by apply_junos_change_set. Refused, with the rollback timer left running, if anyone has uncommitted edits in the candidate."
     )]
     async fn confirm_junos_change_set(
         &self,
