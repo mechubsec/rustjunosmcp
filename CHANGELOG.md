@@ -6,6 +6,12 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-25
+
+Security release: upgrade now. It closes ways around change approval and config deny rules,
+and several leaks of secrets and staged configuration. The entries marked **behaviour
+change** list what is refused or hidden from now on.
+
 ### Added
 
 - SIGHUP reloads the listener's TLS certificate and key, so a renewal no longer needs a
