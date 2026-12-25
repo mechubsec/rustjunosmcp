@@ -897,6 +897,15 @@ mod tests {
             "set security log stream s1 host 192.0.2.1",
             "set security nat source rule-set r1 rule n1 then source-nat pool p1",
             "set interfaces st0 unit 30 family inet unnumbered-address ge-0/0/0.0",
+            "set routing-instances CUST-A route-distinguisher 65000:100",
+            "set security nat destination rule-set RS rule R1 match destination-address 198.51.100.10/32",
+            "set security nat source rule-set RS rule R1 match source-address 192.0.2.0/24",
+            "set security nat destination rule-set RS rule R1 match destination-address-name WEB",
+            "set security nat destination rule-set RS rule R1 match destination-port 443",
+            "set security nat destination rule-set RS rule R1 then destination-nat pool P1",
+            "set security nat static rule-set RS rule R1 match destination-address 198.51.100.10/32",
+            "set security nat static rule-set RS rule R1 then static-nat prefix 192.0.2.10/32",
+            "set security nat static rule-set RS rule R1 then static-nat prefix-name WEB",
         ] {
             assert!(
                 check_config_paths(catalog, &res, &set(line)).is_ok(),
@@ -909,6 +918,10 @@ mod tests {
             "set security policies global policy p1 from-zone a to-zone b then permit",
             "set security idp idp-policy i1 active-policy",
             "set routing-options autonomous-system 65000 bogus",
+            "set routing-instances CUST-A route-distinguisher 65000:100 bogus",
+            "set security nat static rule-set RS rule R1 match destination-adress 198.51.100.10/32",
+            "set security nat static rule-set RS rule R1 then static-nat prefix 192.0.2.10/32 bogus",
+            "set security nat destination rule-set RS rule R1 match destinaton-address 198.51.100.10/32",
         ] {
             assert!(
                 check_config_paths(catalog, &res, &set(line)).is_err(),
