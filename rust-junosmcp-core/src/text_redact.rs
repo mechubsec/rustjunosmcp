@@ -23,7 +23,14 @@ pub enum Structure {
 /// `| display json` or `| display xml` stage, if any.
 #[must_use]
 pub fn requested_structure(command: &str) -> Option<Structure> {
-    command.split('|').skip(1).find_map(|stage| {
+    let (mut quoted, mut escaped) = (false, false);
+    let mut stages = command.split(|ch| {
+        quoted ^= ch == '"' && !escaped;
+        escaped = quoted && ch == '\\' && !escaped;
+        ch == '|' && !quoted
+    });
+    stages.next();
+    stages.find_map(|stage| {
         let mut words = stage.split_whitespace();
         // Junos accepts any unambiguous prefix of a pipe keyword.
         if !"display".starts_with(words.next()?) {
@@ -207,6 +214,15 @@ mod tests {
             Some(Structure::Xml)
         );
         assert_eq!(requested_structure("show x | match \"display json\""), None);
+        // Quoted text is a pattern, not a stage, and hides no later stage.
+        assert_eq!(
+            requested_structure(r#"show log messages | match "error|display json failed""#),
+            None
+        );
+        assert_eq!(
+            requested_structure(r#"show x | match "a\"|b" |display json"#),
+            Some(Structure::Json)
+        );
         // Junos accepts abbreviated pipe keywords.
         assert_eq!(
             requested_structure("show x | disp j"),

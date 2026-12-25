@@ -41,6 +41,8 @@ All notable user-facing changes are recorded here. Format loosely follows
   clear), and returns an error instead of a line-scanned body if the JSON cannot be
   parsed (trailing commas, which Junos emits with `inherit`, are tolerated). Line counts
   for JSON and XML output now follow the redacted, re-serialised text.
+- `show configuration ... | display json` (and `xml`) now returns real JSON or XML; Junos
+  answered the previous request form with plain text.
 - Security (**behaviour change**): JSON from `| display json` commands is now repaired
   (trailing commas) and redacted structurally in every output tool, not only in
   `get_junos_config`. A reply to a `| display json` or `| display xml` command, or to

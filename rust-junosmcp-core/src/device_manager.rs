@@ -535,7 +535,12 @@ impl PooledDevice {
 /// Over NETCONF the device ignores that pipe in `format="text"` and returns
 /// text, so the pipe is turned into the `<command format=...>` attribute
 /// instead. Only the last pipe stage qualifies, and not inside quotes.
+/// `show configuration` is the reverse: Junos honours the pipe there, and
+/// answers `format="json"` with text.
 fn split_display_format(command: &str) -> Option<(&str, &'static str)> {
+    if command.trim_start().starts_with("show configuration") {
+        return None;
+    }
     let (rest, stage) = command.rsplit_once('|')?;
     let format = match stage.split_whitespace().collect::<Vec<_>>().as_slice() {
         ["display", "xml"] => "xml",
@@ -1118,6 +1123,9 @@ mod tests {
             "show arp | display xml | match x",
             "show arp | match \"a | display xml",
             "show arp | match a|display xml",
+            // Junos honours the pipe on configuration, and ignores the attribute.
+            "show configuration snmp | display json",
+            "show configuration | display inheritance | display xml",
         ] {
             assert_eq!(split_display_format(command), None, "{command}");
         }
