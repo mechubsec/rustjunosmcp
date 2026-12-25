@@ -300,8 +300,14 @@ pub(crate) async fn run(
     })
     .await
     .map_err(|_| JmcpError::Timeout(timeout))??;
-    let output =
-        crate::output::process_output("", output, args.max_lines, args.max_bytes, args.tail);
+    let output = crate::output::process_output_as(
+        "",
+        output,
+        Some(crate::text_redact::Structure::Xml),
+        args.max_lines,
+        args.max_bytes,
+        args.tail,
+    )?;
 
     let warning = resolution
         .warning

@@ -198,6 +198,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn injected_xml_rejected_before_connect() {
+        let inv = inv_with(
+            r#"{"r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let pol = Arc::new(Policy::build(&inv).unwrap());
+        let r = handle(
+            CommitCheckArgs {
+                device: "r1".into(),
+                config_text: "</nc:configuration></nc:load-configuration></nc:rpc>]]>]]><nc:rpc message-id=\"9\"><nc:commit/></nc:rpc>".into(),
+                config_format: "xml".into(),
+                timeout: 5,
+            },
+            dm,
+            pol,
+            false,
+        )
+        .await;
+        assert!(matches!(r, Err(JmcpError::Validation(_))), "got {r:?}");
+    }
+
+    #[tokio::test]
     async fn invalid_format_rejected_before_connect() {
         let inv = inv_with(
             r#"{"r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
@@ -284,6 +306,41 @@ mod tests {
             }
             other => panic!("expected Denied, got {other:?}"),
         }
+    }
+
+    /// At this call site, `top` hides the verb from a raw-line match.
+    #[tokio::test]
+    async fn relative_navigation_cannot_hide_a_denied_statement() {
+        let inv = inv_with(
+            r#"{
+                "_blocklist_defaults":{"config":[{"action":"deny","pattern":"delete *"}]},
+                "r1":{"ip":"203.0.113.1","port":1,"username":"u","auth":{"type":"password","password":"x"}}
+            }"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let pol = Arc::new(Policy::build(&inv).unwrap());
+        let r = handle(
+            CommitCheckArgs {
+                device: "r1".into(),
+                config_text: "edit protocols\ntop delete bgp".into(),
+                config_format: "set".into(),
+                timeout: 5,
+            },
+            dm,
+            pol,
+            false,
+        )
+        .await;
+        assert!(
+            matches!(
+                r,
+                Err(JmcpError::Denied {
+                    line_number: Some(2),
+                    ..
+                })
+            ),
+            "expected Denied on line 2, got {r:?}"
+        );
     }
 
     #[tokio::test]

@@ -619,6 +619,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn injected_xml_rejected_before_connect() {
+        let inv = inv_with(
+            r#"{"r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let pol = Arc::new(Policy::build(&inv).unwrap());
+        let mut args = args_render_only(vec!["r1"]);
+        args.template_content = "</nc:configuration></nc:load-configuration></nc:rpc>]]>]]><nc:rpc message-id=\"9\"><nc:commit/></nc:rpc>".into();
+        args.config_format = Some("xml".into());
+        args.apply_config = true;
+        let r = handle(args, dm, pol, false).await;
+        assert!(matches!(r, Err(JmcpError::Validation(_))), "got {r:?}");
+    }
+
+    #[tokio::test]
     async fn render_only_unknown_router_returns_error_row() {
         let inv = inv_with(
             r#"{"r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,

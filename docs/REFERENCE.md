@@ -102,7 +102,22 @@ The `pfe_commands` rule list is independent: a deny on `commands` does not gate 
 The blocklist applies to `execute_junos_command` and `load_and_commit_config`.
 For `load_and_commit_config`, `config_format` must be `set` whenever the
 device has any effective config rules; `text` and `xml` payloads are
-rejected pre-flight in that case.
+rejected pre-flight in that case. Config rules are matched against each line
+as written and against the absolute statement it resolves to, so
+`edit system services` then `set telnet`, `top delete ...`, `up`, quoting,
+`;` and CR separators cannot hide a denied statement, and a `delete` or
+`deactivate` of a parent of a denied path is denied. With config rules, a line
+whose meaning is not certain (`exit`, `copy`, `rename`, `wildcard`,
+`replace pattern`, `load`, an abbreviated verb, or relative lines after
+`top <command>`, or relative lines after `up`/`exit`) is refused until a bare `top`.
+A bracketed list (`set system services [ telnet ssh ]`) is checked as one statement
+per element; unbalanced, nested or empty lists, and lists that expand to more than
+256 statements, are refused. Not covered, because it needs the device's schema:
+abbreviated path keywords (`set sys serv ...`) are not expanded, and several leaf
+statements on one line (`set snmp community x view v authorization read-write`) are
+matched as the one statement they are written as, so a rule on a trailing leaf does
+not match. Write such rules with a leading wildcard (`set snmp community * authorization*`),
+or keep config rules to paths whose leaves are the last token.
 
 > **Compat note:** files using `_blocklist_defaults` or per-device
 > `blocklist` are not cross-compatible with Juniper/junos-mcp-server's
@@ -272,7 +287,10 @@ traceable after the fact.
 **To confirm** a pending window (cancel the scheduled auto-rollback), call
 the `confirm_commit` tool with the device name — it sends the confirming
 commit the same way `confirm_junos_change_set` does for the change-set
-path. A commit check or commit made against the candidate would also
+path. Both take the candidate lock first and refuse, leaving the rollback
+timer running, if no commit confirmed is pending or if anyone has uncommitted
+edits in the candidate (a plain commit would publish them); have them commit or
+discard, then confirm again before the timer expires. A commit check or commit made against the candidate would also
 confirm it silently, so while a window is open `commit_check_config`,
 `load_and_commit_config`, `render_and_apply_j2_template`, `rollback_config`
 (when it commits) and `apply_junos_change_set` refuse with

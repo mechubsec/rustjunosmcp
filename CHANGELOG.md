@@ -6,6 +6,12 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-25
+
+Security release: upgrade now. It closes ways around change approval and config deny rules,
+and several leaks of secrets and staged configuration. The entries marked **behaviour
+change** list what is refused or hidden from now on.
+
 ### Added
 
 - SIGHUP reloads the listener's TLS certificate and key, so a renewal no longer needs a
@@ -14,6 +20,63 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Fixed
 
+- Security (**behaviour change**): config deny rules are now matched against the absolute
+  statement each `set`-format line resolves to, as well as the raw line, in every tool that
+  loads configuration (`commit_check_config`, `load_and_commit_config`,
+  `render_and_apply_j2_template`, change sets). Previously `edit` followed by a relative
+  `set`, `top <command>`, `up`, quoting, or `;`/CR separators could hide a statement from a
+  rule, and the shipped `delete *` rule was bypassed by `top delete ...`. A `delete` or
+  `deactivate` of a parent of a denied path is denied. On a device with config rules, a
+  line that cannot be resolved with certainty (`exit`, `copy`, `rename`, `wildcard`,
+  `replace pattern`, `load`, an abbreviated verb, relative lines after `up`, `exit` or
+  `top <command>`)
+  is refused with an error. Devices without config rules are unaffected. Abbreviated path
+  keywords are not expanded, and several leaf statements on one line are not split.
+- Security (**behaviour change**): config rules now also see each element of an unquoted
+  bracketed list (`set system services [ telnet ssh ]`). On a device with config rules, an
+  unbalanced, nested or empty list, a list after a non-`set`-like verb, or one that expands
+  to more than 256 statements is refused.
+- Security (**behaviour change**): command and RPC output is now redacted before
+  `max_lines`, `max_bytes`, `tail` and the `| match`, `| except`, `| last` and `| count`
+  filters are applied, in `execute_junos_command`, `execute_junos_command_batch`,
+  `execute_junos_rpc` and `execute_junos_pfe_command`. Previously a cut or filter could
+  leave a secret's value without the keyword that identified it, and `| match` could be
+  used to test guesses against unredacted text. Filters the device itself honours still
+  run first. `get_junos_config` with `format: json` now unwraps Junos's `<json-output>`
+  envelope so the JSON is redacted structurally (SNMP community names were returned in
+  clear), and returns an error instead of a line-scanned body if the JSON cannot be
+  parsed (trailing commas, which Junos emits with `inherit`, are tolerated). Line counts
+  for JSON and XML output now follow the redacted, re-serialised text.
+- `show configuration ... | display json` (and `xml`) now returns real JSON or XML; Junos
+  answered the previous request form with plain text.
+- Security (**behaviour change**): JSON from `| display json` commands is now repaired
+  (trailing commas) and redacted structurally in every output tool, not only in
+  `get_junos_config`. A reply to a `| display json` or `| display xml` command, or to
+  `execute_junos_rpc`, that cannot be parsed is now refused (in a batch, that command is
+  marked failed) instead of being line-scanned; so is `get_junos_config` XML. Plain text
+  output that merely begins with `{` or `[` is unaffected.
+- Security (**behaviour change**): `list_junos_change_sets` now applies the token's device
+  scope: change sets for devices outside it, or any of whose targets are outside it, are
+  no longer listed. Staged actions (and `preview`) are returned, by this tool and by
+  `get_junos_change_set_status`, only when the server runs with `--web-enabled-approver`
+  **and** the token may create or approve change sets; a read-only token gets
+  `action_count` instead. Previously the list tool returned every stored change set,
+  staged configuration included, to any token allowed to call it.
+- Security (**behaviour change**): `confirm_commit` and `confirm_junos_change_set` no longer
+  commit whatever the shared candidate holds. They take the candidate lock and refuse,
+  leaving the rollback timer running, if the candidate differs from the running
+  configuration, if no commit confirmed is pending, or (change sets) if the operation is
+  already settled or the pending commit was made by a different apply. Previously
+  `confirm_commit` with nothing pending was a silent no-op commit; it is now refused.
+  A refused confirm never discards anyone's uncommitted edits.
+- Security: configuration loads with `config_format: "xml"` (`commit_check_config`,
+  `load_and_commit_config`, `render_and_apply_j2_template` and change sets) now refuse XML
+  that is not a balanced sequence of plain elements. Unmatched close tags, `]]>`, CDATA,
+  DOCTYPE, processing instructions, an XML declaration and undefined entities are refused
+  with a validation error that does not echo the payload, before any device connection.
+  Comments, attributes such as `operation="delete"`, namespaces and several top-level
+  elements are still accepted. `rust-junosmcp-core` now declares `quick-xml`, already in
+  the lockfile.
 - The configuration path check no longer refuses `set routing-instances X route-distinguisher
   65000:100` or destination and static NAT `match destination-address <prefix>` (also
   `destination-address-name`, `static-nat prefix` and `prefix-name`) on an exact catalog

@@ -293,6 +293,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn injected_xml_rejected_before_connect() {
+        let inv = inv_with(
+            r#"{"r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let pol = Arc::new(Policy::build(&inv).unwrap());
+        let r = handle(
+            LoadCommitArgs {
+                device: "r1".into(),
+                config_text: "</nc:configuration></nc:load-configuration></nc:rpc>]]>]]><nc:rpc message-id=\"9\"><nc:commit/></nc:rpc>".into(),
+                config_format: "xml".into(),
+                mode: "merge".into(),
+                commit_comment: "test".into(),
+                confirm_timeout_mins: None,
+                timeout: 5,
+            },
+            dm,
+            pol,
+            false,
+        )
+        .await;
+        assert!(matches!(r, Err(JmcpError::Validation(_))), "got {r:?}");
+    }
+
+    #[tokio::test]
     async fn non_set_format_with_rules_present_returns_format_error() {
         let inv = inv_with(
             r#"{
@@ -323,6 +348,44 @@ mod tests {
             }
             other => panic!("expected ConfigFormatNotAllowedWithRules, got {other:?}"),
         }
+    }
+
+    /// At this call site, `top` hides the verb from a raw-line match.
+    #[tokio::test]
+    async fn relative_navigation_cannot_hide_a_denied_statement() {
+        let inv = inv_with(
+            r#"{
+                "_blocklist_defaults":{"config":[{"action":"deny","pattern":"delete *"}]},
+                "r1":{"ip":"203.0.113.1","port":1,"username":"u","auth":{"type":"password","password":"x"}}
+            }"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let pol = Arc::new(Policy::build(&inv).unwrap());
+        let r = handle(
+            LoadCommitArgs {
+                device: "r1".into(),
+                config_text: "edit protocols\ntop delete bgp".into(),
+                config_format: "set".into(),
+                mode: "merge".into(),
+                commit_comment: "test".into(),
+                confirm_timeout_mins: None,
+                timeout: 5,
+            },
+            dm,
+            pol,
+            false,
+        )
+        .await;
+        assert!(
+            matches!(
+                r,
+                Err(JmcpError::Denied {
+                    line_number: Some(2),
+                    ..
+                })
+            ),
+            "expected Denied on line 2, got {r:?}"
+        );
     }
 
     #[tokio::test]

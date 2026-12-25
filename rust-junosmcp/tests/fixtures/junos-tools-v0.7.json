@@ -342,7 +342,7 @@
   },
   "confirm_commit": {
     "name": "confirm_commit",
-    "description": "Send the confirming commit for a commit-confirmed window opened by load_and_commit_config, rollback_config, or render_and_apply_j2_template (not apply_junos_change_set — use confirm_junos_change_set for that). Cancels the device's pending automatic rollback. A harmless no-op commit if no window is open.",
+    "description": "Send the confirming commit for a commit-confirmed window opened by load_and_commit_config, rollback_config, or render_and_apply_j2_template (not apply_junos_change_set — use confirm_junos_change_set for that). Cancels the device's pending automatic rollback. Refused, with the rollback timer left running, if no window is pending or if anyone has uncommitted edits in the candidate.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "allOf": [
@@ -393,7 +393,7 @@
   },
   "confirm_junos_change_set": {
     "name": "confirm_junos_change_set",
-    "description": "Confirm a provisional commit made with confirm_timeout_mins, cancelling the device's automatic rollback. Must be called by the principal that applied the change set, before the rollback deadline returned by apply_junos_change_set.",
+    "description": "Confirm a provisional commit made with confirm_timeout_mins, cancelling the device's automatic rollback. Must be called by the principal that applied the change set, before the rollback deadline returned by apply_junos_change_set. Refused, with the rollback timer left running, if anyone has uncommitted edits in the candidate.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "allOf": [
@@ -1527,7 +1527,7 @@
   },
   "list_junos_change_sets": {
     "name": "list_junos_change_sets",
-    "description": "List change sets, optionally filtered by device. Returns all change sets (planned, approved, applied, expired, failed) across devices in scope, or for a single device if specified. Provides the recovery path when an expired change set blocks creating a new one.",
+    "description": "List change sets, optionally filtered by device. Returns all change sets (planned, approved, applied, expired, failed) across devices in scope, or for a single device if specified. Provides the recovery path when an expired change set blocks creating a new one. Change sets for devices outside the token's scope are omitted, and staged actions are returned only to a token that may create or approve change sets, when the server runs with --web-enabled-approver (otherwise `action_count` is returned instead).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "allOf": [

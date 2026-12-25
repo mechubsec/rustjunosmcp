@@ -1617,6 +1617,22 @@ pub async fn confirm_change_set(
         )));
     };
 
+    // A settled record (rolled back, discarded, already confirmed) can keep its
+    // deadline; confirming from it would cancel whichever window is open now.
+    if record.state.terminal() {
+        return Err(JmcpError::Validation(format!(
+            "operation {} is already {}; there is nothing to confirm",
+            args.operation_id,
+            record.state.as_str()
+        )));
+    }
+    let Some(applied_request_id) = record.attribution.as_ref().map(|a| a.request_id.clone()) else {
+        return Err(JmcpError::Validation(format!(
+            "operation {} has no recorded apply request, so its pending commit cannot be identified",
+            args.operation_id
+        )));
+    };
+
     // Report an expired window rather than issuing a confirming commit that
     // would land on whatever the device rolled back to. The operator needs to
     // know the change is already gone.
@@ -1634,7 +1650,7 @@ pub async fn confirm_change_set(
 
     let transaction = JunosTransaction::new(dm.clone(), args.device.clone());
     let outcome = transaction
-        .confirm_commit(&args.operation_id, &attribution)
+        .confirm_pending_commit(&attribution, Some(&applied_request_id))
         .await?;
 
     use mecmcp_changeset::CommitOutcome;
@@ -1863,6 +1879,19 @@ pub async fn get_change_set_status(
     Ok(Value::Object(result))
 }
 
+/// Get the status of a change set, with staged actions only for a caller who
+/// [`ChangeSetAccess::staged_config_visible`] allows.
+pub async fn get_change_set_status_for(
+    args: GetChangeSetStatusArgs,
+    coordinator: Arc<ChangesetCoordinator>,
+    access: &ChangeSetAccess,
+) -> Result<Value, JmcpError> {
+    if access.staged_config_visible() {
+        return get_change_set_status_with_actions(args, coordinator).await;
+    }
+    get_change_set_status(args, coordinator).await
+}
+
 /// Get the status of a change set with staged actions included.
 /// Only used when --web-enabled-approver is set.
 pub async fn get_change_set_status_with_actions(
@@ -1895,48 +1924,120 @@ pub async fn get_change_set_status_with_actions(
     Ok(Value::Object(result))
 }
 
+/// What one caller's token lets them see of change sets.
+///
+/// Built once per call from the caller's context, so every tool that returns
+/// change-set content asks the same question.
+#[derive(Debug, Clone)]
+pub struct ChangeSetAccess {
+    /// `None` is unrestricted (stdio, no token context).
+    devices: Option<mecmcp_auth::ScopeSet>,
+    /// The caller may create or approve change sets, so may read what is staged.
+    may_stage_or_approve: bool,
+    /// `--web-enabled-approver`: the operator allows staged config to be read.
+    web_enabled_approver: bool,
+}
+
+impl ChangeSetAccess {
+    /// Access for a token with the given device and tool scopes.
+    pub fn new(
+        devices: mecmcp_auth::ScopeSet,
+        tools: &mecmcp_auth::ScopeSet,
+        web_enabled_approver: bool,
+    ) -> Self {
+        let may_stage_or_approve = ["create_junos_change_set", "approve_junos_change_set"]
+            .iter()
+            .any(|tool| tools.allows_tool(tool, rust_junosmcp_auth::WRITE_TOOLS));
+        Self {
+            devices: Some(devices),
+            may_stage_or_approve,
+            web_enabled_approver,
+        }
+    }
+
+    /// Access for a request's caller context; `None` (stdio) is unrestricted.
+    pub fn for_caller(
+        ctx: Option<&rust_junosmcp_auth::CallerCtx>,
+        web_enabled_approver: bool,
+    ) -> Self {
+        match ctx {
+            Some(ctx) => Self::new(ctx.devices.clone(), &ctx.tools, web_enabled_approver),
+            None => Self {
+                devices: None,
+                may_stage_or_approve: true,
+                web_enabled_approver,
+            },
+        }
+    }
+
+    /// Whether `device` is within the caller's device scope.
+    pub fn can_see_device(&self, device: &str) -> bool {
+        self.devices
+            .as_ref()
+            .is_none_or(|scope| scope.allows(device))
+    }
+
+    /// Whether staged configuration text may be returned to this caller: the
+    /// operator enabled it and the caller may stage or approve.
+    pub fn staged_config_visible(&self) -> bool {
+        self.web_enabled_approver && self.may_stage_or_approve
+    }
+}
+
 /// List change sets, optionally filtered by device.
 ///
-/// Returns all change sets across all devices, or filtered to a single device
-/// if `device` is provided. Each record includes the change set ID, state,
-/// owner, device, and expiry information.
+/// Returns change sets across the devices in the caller's scope, or filtered to
+/// a single device if `device` is provided. Each record includes the change set
+/// ID, state, owner, device, and expiry information.
+///
+/// A change set naming any device outside the caller's scope is omitted whole,
+/// so no out-of-scope device name is returned. Staged actions are included only
+/// when [`ChangeSetAccess::staged_config_visible`]; otherwise the record carries
+/// `action_count` in their place.
 ///
 /// This tool provides the recovery path for #255: when an expired change set
 /// blocks creating a new one, enumerate to find the blocker's ID, then apply
 /// it to let the expiry transition complete (or wait for the automatic sweep
 /// that mecmcp v0.7.3 performs on insert).
-///
-/// Authorization is via device scope: records for devices outside the caller's
-/// scope are filtered server-side, so no out-of-scope device name is ever
-/// returned.
 pub async fn list_change_sets(
     args: ListChangeSetsArgs,
     coordinator: Arc<ChangesetCoordinator>,
     dm: Arc<DeviceManager>,
+    access: &ChangeSetAccess,
 ) -> Result<Value, JmcpError> {
-    // Get all change sets from the coordinator.
-    let all_records = coordinator.change_sets().await;
-
-    // Filter by device if specified, and by device scope authorization.
     let inventory = dm.inventory();
-    let filtered: Vec<_> = all_records
-        .into_iter()
-        .filter(|record| {
-            // If a device filter was provided, honor it.
-            if let Some(ref device_filter) = args.device
-                && &record.device != device_filter
-            {
-                return false;
-            }
-            // Only include devices that exist in the caller's inventory scope.
-            // Devices outside scope are silently omitted rather than causing
-            // an error, matching the behavior of enumeration tools generally.
-            inventory.get(&record.device).is_ok()
-        })
-        .collect();
-
-    // Serialize the filtered records.
-    serde_json::to_value(filtered).map_err(|e| JmcpError::Validation(e.to_string()))
+    let mut listed = Vec::new();
+    for record in coordinator.change_sets().await {
+        if args
+            .device
+            .as_ref()
+            .is_some_and(|wanted| &record.device != wanted)
+        {
+            continue;
+        }
+        // Devices outside scope (or unknown) are silently omitted rather than
+        // causing an error, matching enumeration tools generally.
+        if inventory.get(&record.device).is_err()
+            || !record
+                .targets()
+                .iter()
+                .all(|device| access.can_see_device(device))
+        {
+            continue;
+        }
+        let action_count = record.actions.len();
+        let mut value =
+            serde_json::to_value(record).map_err(|e| JmcpError::Validation(e.to_string()))?;
+        if !access.staged_config_visible()
+            && let Some(object) = value.as_object_mut()
+        {
+            object.remove("actions");
+            object.remove("preview");
+            object.insert("action_count".to_owned(), json!(action_count));
+        }
+        listed.push(value);
+    }
+    Ok(Value::Array(listed))
 }
 
 /// Arguments for `get_junos_candidate_fingerprint`.
@@ -2970,6 +3071,90 @@ mod tests {
         assert!(matches!(r, Err(JmcpError::UnknownRouter(_))));
     }
 
+    /// A settled operation keeps its deadline; confirming from it must refuse
+    /// before any device is contacted (the inventory host is unroutable).
+    #[tokio::test]
+    async fn confirm_refuses_a_settled_operation_that_kept_its_deadline() {
+        let inv = inv_with(
+            r#"{"vsrx-ci":{"ip":"127.0.0.1","port":1,"username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv));
+        let state_dir = TempDir::new().unwrap();
+        let coordinator = test_coordinator(&state_dir);
+        let operation_id = hex_id("0e");
+        coordinator
+            .insert(OperationRecord {
+                state: LifecycleState::Discarded,
+                rollback_deadline_unix: Some(u64::MAX),
+                ..validated_operation(&operation_id)
+            })
+            .await
+            .unwrap();
+
+        let result = confirm_change_set(
+            ConfirmChangeSetArgs {
+                operation_id,
+                device: DEVICE.into(),
+            },
+            dm,
+            coordinator,
+            test_attribution(OWNER),
+        )
+        .await;
+
+        let text = result
+            .expect_err("a discarded operation cannot be confirmed")
+            .to_string();
+        assert!(text.contains("nothing to confirm"), "{text}");
+    }
+
+    /// At the change-set call site the payload is checked when the change set
+    /// is created, with the same absolute-statement matching.
+    #[tokio::test]
+    async fn create_change_set_denies_a_statement_hidden_by_navigation() {
+        let inv = inv_with(
+            r#"{"_blocklist_defaults":{"mode":"blocklist","config":[{"action":"deny","pattern":"delete *"}]},
+                "r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let policy = test_policy(inv);
+        let state_dir = TempDir::new().unwrap();
+        let result =
+            create_change_set(
+                CreateChangeSetArgs {
+                    device: "r1".into(),
+                    expected_fingerprint:
+                        "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                            .into(),
+                    actions: vec![JunosAction {
+                        payload: Some(ConfigPayloadSpec {
+                            text: "edit protocols\ntop delete bgp".into(),
+                            format: Some("set".into()),
+                            mode: None,
+                        }),
+                        rollback_source: None,
+                        ..Default::default()
+                    }],
+                },
+                dm,
+                test_coordinator(&state_dir),
+                policy,
+                test_attribution("alice"),
+                None,
+            )
+            .await;
+        assert!(
+            matches!(
+                result,
+                Err(JmcpError::Denied {
+                    line_number: Some(2),
+                    ..
+                })
+            ),
+            "expected Denied on line 2, got {result:?}"
+        );
+    }
+
     fn test_coordinator(state_dir: &TempDir) -> Arc<ChangesetCoordinator> {
         Arc::new(
             ChangesetCoordinator::load(
@@ -3116,6 +3301,45 @@ mod tests {
             }
             other => panic!("expected create to reject a both-fields action, got {other:?}"),
         }
+    }
+
+    /// Caller-supplied XML that escapes the load wrapper is refused at create,
+    /// before any device contact or persisted record.
+    #[tokio::test]
+    async fn create_change_set_rejects_injected_xml_payload() {
+        let inv = inv_with(
+            r#"{"r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let policy = test_policy(inv);
+        let state_dir = TempDir::new().unwrap();
+        let coordinator = test_coordinator(&state_dir);
+
+        let r = create_change_set(
+            CreateChangeSetArgs {
+                device: "r1".into(),
+                expected_fingerprint:
+                    "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                        .into(),
+                actions: vec![JunosAction {
+                    payload: Some(ConfigPayloadSpec {
+                        text: "</nc:configuration></nc:load-configuration></nc:rpc>]]>]]><nc:rpc message-id=\"9\"><nc:commit/></nc:rpc>".into(),
+                        format: Some("xml".into()),
+                        mode: None,
+                    }),
+                    rollback_source: None,
+                    ..Default::default()
+                }],
+            },
+            dm,
+            coordinator,
+            policy,
+            test_attribution("alice"),
+            None,
+        )
+        .await;
+
+        assert!(matches!(r, Err(JmcpError::Validation(_))), "got {r:?}");
     }
 
     /// MEC-995: `create_change_set`'s `owner_subject` argument must land on
@@ -4061,6 +4285,7 @@ mod tests {
             ListChangeSetsArgs { device: None },
             coordinator.clone(),
             dm.clone(),
+            &ChangeSetAccess::for_caller(None, true),
         )
         .await
         .unwrap();
@@ -4076,6 +4301,7 @@ mod tests {
             },
             coordinator.clone(),
             dm.clone(),
+            &ChangeSetAccess::for_caller(None, true),
         )
         .await
         .unwrap();
@@ -4092,6 +4318,7 @@ mod tests {
             },
             coordinator.clone(),
             dm.clone(),
+            &ChangeSetAccess::for_caller(None, true),
         )
         .await
         .unwrap();
@@ -4108,6 +4335,7 @@ mod tests {
             ListChangeSetsArgs { device: None },
             coordinator.clone(),
             dm_subset,
+            &ChangeSetAccess::for_caller(None, true),
         )
         .await
         .unwrap();
@@ -4115,6 +4343,140 @@ mod tests {
         // Only r1 is in the scoped inventory, so r2's change set is omitted.
         assert_eq!(scoped_arr.len(), 1);
         assert_eq!(scoped_arr[0]["device"].as_str().unwrap(), "r1");
+    }
+
+    const STAGED_TEXT: &str = "set snmp community STAGED-SECRET";
+
+    /// Two devices, one change set each (the `prod` one spanning `lab` too when
+    /// `prod_also_targets_lab`), every action carrying `STAGED_TEXT`.
+    async fn access_fixture(
+        prod_also_targets_lab: bool,
+    ) -> (TempDir, Arc<ChangesetCoordinator>, Arc<DeviceManager>) {
+        let inv = inv_with(
+            r#"{"lab":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}},
+                "prod":{"ip":"127.0.0.2","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv));
+        let state_dir = TempDir::new().unwrap();
+        let coordinator = test_coordinator(&state_dir);
+        for (seed, device) in [("a1", "lab"), ("a2", "prod")] {
+            let mut record = ChangeSetRecord {
+                device: device.to_owned(),
+                actions: vec![json!({"payload": {"text": STAGED_TEXT}})],
+                ..applied_change_set(&hex_id(seed))
+            };
+            if prod_also_targets_lab && device == "prod" {
+                record.targets = vec!["lab".to_owned(), "prod".to_owned()];
+            }
+            coordinator.seed_change_set_for_test(record).await.unwrap();
+        }
+        (state_dir, coordinator, dm)
+    }
+
+    fn scoped_access(devices: &[&str], tools: &[&str], flag: bool) -> ChangeSetAccess {
+        let names = |list: &[&str]| {
+            mecmcp_auth::ScopeSet::Allowlist(list.iter().map(|name| (*name).to_owned()).collect())
+        };
+        ChangeSetAccess::new(names(devices), &names(tools), flag)
+    }
+
+    async fn listed_text(
+        access: &ChangeSetAccess,
+        fixture: &(TempDir, Arc<ChangesetCoordinator>, Arc<DeviceManager>),
+    ) -> Value {
+        list_change_sets(
+            ListChangeSetsArgs { device: None },
+            fixture.1.clone(),
+            fixture.2.clone(),
+            access,
+        )
+        .await
+        .unwrap()
+    }
+
+    /// A token scoped to `lab` must not see `prod`'s change sets.
+    #[tokio::test]
+    async fn list_omits_change_sets_outside_the_device_scope() {
+        let fixture = access_fixture(false).await;
+        let access = scoped_access(
+            &["lab"],
+            &["list_junos_change_sets", "create_junos_change_set"],
+            true,
+        );
+        let listed = listed_text(&access, &fixture).await;
+        let devices: Vec<&str> = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|record| record["device"].as_str().unwrap())
+            .collect();
+        assert_eq!(devices, ["lab"]);
+    }
+
+    /// One out-of-scope target hides the whole change set.
+    #[tokio::test]
+    async fn list_omits_a_change_set_with_any_target_outside_scope() {
+        let fixture = access_fixture(true).await;
+        let access = scoped_access(&["prod"], &["create_junos_change_set"], true);
+        let listed = listed_text(&access, &fixture).await;
+        // `prod` spans `lab`, which this token cannot see; `lab`'s own is out of scope.
+        assert!(listed.as_array().unwrap().is_empty(), "{listed}");
+    }
+
+    /// A read-only token (wildcard tools carry no write tools) gets a
+    /// summary, never staged config, even with the flag on.
+    #[tokio::test]
+    async fn list_withholds_staged_config_from_a_read_only_token() {
+        let fixture = access_fixture(false).await;
+        let access = ChangeSetAccess::new(
+            mecmcp_auth::ScopeSet::Wildcard,
+            &mecmcp_auth::ScopeSet::Wildcard,
+            true,
+        );
+        let listed = listed_text(&access, &fixture).await;
+        assert_eq!(listed.as_array().unwrap().len(), 2);
+        assert!(!listed.to_string().contains("STAGED-SECRET"), "{listed}");
+        assert_eq!(listed[0]["action_count"], 1);
+    }
+
+    /// With `--web-enabled-approver` off nobody gets staged config.
+    #[tokio::test]
+    async fn list_withholds_staged_config_when_the_flag_is_off() {
+        let fixture = access_fixture(false).await;
+        let access = scoped_access(&["lab", "prod"], &["approve_junos_change_set"], false);
+        let listed = listed_text(&access, &fixture).await;
+        assert!(!listed.to_string().contains("STAGED-SECRET"), "{listed}");
+    }
+
+    /// An approver (flag on) still sees what they approve, for devices in scope.
+    #[tokio::test]
+    async fn list_shows_staged_config_to_an_approver_in_scope() {
+        let fixture = access_fixture(false).await;
+        let access = scoped_access(&["lab"], &["approve_junos_change_set"], true);
+        let listed = listed_text(&access, &fixture).await;
+        assert_eq!(listed.as_array().unwrap().len(), 1);
+        assert!(listed.to_string().contains("STAGED-SECRET"), "{listed}");
+    }
+
+    /// The status tool follows the same rule as the list tool.
+    #[tokio::test]
+    async fn status_withholds_staged_config_from_a_read_only_token() {
+        let fixture = access_fixture(false).await;
+        let args = || GetChangeSetStatusArgs {
+            change_set_id: hex_id("a1"),
+            device: "lab".to_owned(),
+        };
+        let read_only = scoped_access(&["lab"], &["get_junos_change_set_status"], true);
+        let status = get_change_set_status_for(args(), fixture.1.clone(), &read_only)
+            .await
+            .unwrap();
+        assert!(!status.to_string().contains("STAGED-SECRET"), "{status}");
+
+        let approver = scoped_access(&["lab"], &["approve_junos_change_set"], true);
+        let status = get_change_set_status_for(args(), fixture.1.clone(), &approver)
+            .await
+            .unwrap();
+        assert!(status.to_string().contains("STAGED-SECRET"), "{status}");
     }
 
     /// Cancel transitions a Planned change set to Cancelled and frees the slot.

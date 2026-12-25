@@ -29,29 +29,44 @@ use std::time::Duration;
 /// `xml` and `json` output is parsed and structurally redacted via
 /// [`mecmcp_redact::junos::redact_xml`] / [`mecmcp_redact::junos::redact_json_value`]
 /// so secrets are caught regardless of where they sit in the structure; if
-/// an unexpected or malformed device reply makes the fragment unparseable,
-/// this falls back to the same composed line redactor rather than shipping
-/// an unredacted body. This runs before `max_lines` / `max_bytes` / `tail`
-/// output caps are applied (see the caller), so a caps-truncated fragment
-/// is never what reaches this function.
-fn redact_config_output(text: &str, format: &str) -> String {
-    match format {
-        "xml" => match mecmcp_redact::junos::redact_xml(text) {
-            Ok(redacted) => redacted,
-            Err(_) => junos_text_fallback(text),
-        },
-        "json" => match serde_json::from_str::<Value>(text) {
-            Ok(mut value) => {
-                mecmcp_redact::junos::redact_json_value(&mut value);
-                serde_json::to_string_pretty(&value).unwrap_or_else(|_| junos_text_fallback(text))
-            }
-            Err(_) => junos_text_fallback(text),
-        },
+/// an unexpected or malformed device reply makes either unparseable, it is
+/// refused, because parent-key-protected values are invisible to a line scan.
+/// This runs before `max_lines` / `max_bytes` / `tail` output caps are applied
+/// (see the caller), so a caps-truncated fragment is never what reaches this
+/// function.
+fn redact_config_output(text: &str, format: &str) -> Result<String, JmcpError> {
+    Ok(match format {
+        // Fail closed (as for JSON): XML that does not parse is refused, not
+        // half-redacted by a line scan that cannot see parent-key secrets.
+        "xml" => mecmcp_redact::junos::redact_xml(text).map_err(|_| {
+            JmcpError::Validation(
+                "the device's XML configuration could not be parsed, so it cannot be \
+                 redacted reliably; retry with format \"text\" or \"set\""
+                    .into(),
+            )
+        })?,
+        // Fail closed: a community name is protected only by its parent key,
+        // which the line scan cannot see, so JSON that does not parse is
+        // refused rather than half-redacted.
+        "json" => {
+            let mut value =
+                serde_json::from_str::<Value>(&crate::text_redact::drop_trailing_commas(text))
+                    .map_err(|_| {
+                        JmcpError::Validation(
+                            "the device's JSON configuration could not be parsed, so it cannot be \
+                     redacted reliably; retry with format \"text\" or \"set\""
+                                .into(),
+                        )
+                    })?;
+            mecmcp_redact::junos::redact_json_value(&mut value);
+            serde_json::to_string_pretty(&value)
+                .map_err(|error| JmcpError::Validation(error.to_string()))?
+        }
         // "text" and "set", and any future/unknown format: line-oriented
         // redaction, generic-then-Junos-vocabulary, is the correct and safe
         // choice.
         _ => junos_text_fallback(text),
-    }
+    })
 }
 
 /// Text/set redaction: [`mecmcp_redact::junos::redact_text`] via
@@ -91,18 +106,18 @@ fn build_command(
 /// Turn the device's reply into the tool result: strip the XML wrapper,
 /// redact by `format`, then apply the output caps. Split from [`handle`] so
 /// captured device replies can drive it in tests.
-fn finish_output(command: &str, reply: &str, args: &GetConfigArgs) -> Value {
+fn finish_output(command: &str, reply: &str, args: &GetConfigArgs) -> Result<Value, JmcpError> {
     // Caps are applied after the XML wrapper is stripped so a line budget
     // counts configuration lines, not markup.
     let stripped = strip_config_xml_wrapper(reply);
-    let redacted = redact_config_output(&stripped, &args.format);
-    json!(crate::output::process_output(
+    let redacted = redact_config_output(&stripped, &args.format)?;
+    Ok(json!(crate::output::process_output(
         command,
         redacted,
         args.max_lines,
         args.max_bytes,
         args.tail,
-    ))
+    )?))
 }
 
 /// Retrieve the running configuration from a Junos device.
@@ -152,7 +167,7 @@ pub async fn handle(
     .map_err(|_| JmcpError::Timeout(timeout))??;
 
     // Output caps matter here: a full `show configuration` is large (#253).
-    Ok(finish_output(&command, &result, &args))
+    finish_output(&command, &result, &args)
 }
 
 #[cfg(test)]
@@ -176,7 +191,7 @@ mod tests {
              set snmp community \"{FAKE_SNMP_COMMUNITY}\"\n\
              set system host-name edge1.example.net\n"
         );
-        let out = redact_config_output(&text, "text");
+        let out = redact_config_output(&text, "text").unwrap();
         assert!(!out.contains(FAKE_PSK), "PSK leaked: {out}");
         assert!(
             !out.contains(FAKE_SNMP_COMMUNITY),
@@ -188,7 +203,7 @@ mod tests {
     #[test]
     fn redact_config_output_set_strips_set_style_secrets() {
         let text = format!("set snmp community \"{FAKE_SNMP_COMMUNITY}\";\n");
-        let out = redact_config_output(&text, "set");
+        let out = redact_config_output(&text, "set").unwrap();
         assert!(
             !out.contains(FAKE_SNMP_COMMUNITY),
             "community leaked: {out}"
@@ -209,7 +224,7 @@ mod tests {
              set security dynamic-address archive-sites \"ftp://svc:{FAKE_PSK}@archive.example.net/cfg\"\n\
              set system host-name edge1.example.net\n"
         );
-        let out = redact_config_output(&text, "text");
+        let out = redact_config_output(&text, "text").unwrap();
         assert!(!out.contains(FAKE_PSK), "secret leaked: {out}");
         assert!(out.contains("edge1.example.net"), "hostname lost: {out}");
     }
@@ -219,26 +234,16 @@ mod tests {
         let xml = format!(
             "<configuration><system><root-authentication><encrypted-password>{FAKE_JUNOS_HASH}</encrypted-password></root-authentication></system><host-name>edge1.example.net</host-name></configuration>"
         );
-        let out = redact_config_output(&xml, "xml");
+        let out = redact_config_output(&xml, "xml").unwrap();
         assert!(!out.contains(FAKE_JUNOS_HASH), "hash leaked: {out}");
         assert!(out.contains("edge1.example.net"), "hostname lost: {out}");
         assert!(out.contains("<host-name>"), "structure lost: {out}");
     }
 
     #[test]
-    fn redact_config_output_xml_falls_back_to_text_redaction_on_unparseable_input() {
-        // A malformed XML fragment (e.g. an unexpected device reply) is not
-        // well-formed; redact_config_output must still scrub the secret
-        // rather than shipping it unredacted. The hash sits on its own line,
-        // clearly delimited, so the line-oriented fallback's bare-crypt-hash
-        // catch-all is unambiguously exercised regardless of the
-        // (deliberately broken) surrounding markup.
+    fn redact_config_output_xml_is_refused_when_unparseable() {
         let truncated_xml = format!("<configuration>\n{FAKE_JUNOS_HASH}\n<unterminated");
-        let out = redact_config_output(&truncated_xml, "xml");
-        assert!(
-            !out.contains(FAKE_JUNOS_HASH),
-            "hash leaked via unparseable-XML fallback: {out}"
-        );
+        assert!(redact_config_output(&truncated_xml, "xml").is_err());
     }
 
     #[test]
@@ -246,21 +251,25 @@ mod tests {
         let json_text = format!(
             r#"{{"system":{{"host-name":"edge1.example.net","root-authentication":{{"encrypted-password":"{FAKE_JUNOS_HASH}"}}}}}}"#
         );
-        let out = redact_config_output(&json_text, "json");
+        let out = redact_config_output(&json_text, "json").unwrap();
         assert!(!out.contains(FAKE_JUNOS_HASH), "hash leaked: {out}");
         assert!(out.contains("edge1.example.net"), "hostname lost: {out}");
     }
 
     #[test]
-    fn redact_config_output_json_falls_back_to_text_redaction_on_unparseable_input() {
-        // Same rationale as the XML fallback test above: deliberately
-        // unparseable JSON, with the hash on its own clearly-delimited line.
-        let truncated_json = format!("{{\n{FAKE_JUNOS_HASH}\n\"unterminated");
-        let out = redact_config_output(&truncated_json, "json");
-        assert!(
-            !out.contains(FAKE_JUNOS_HASH),
-            "hash leaked via unparseable-JSON fallback: {out}"
+    fn trailing_commas_are_dropped_outside_strings_only() {
+        assert_eq!(
+            crate::text_redact::drop_trailing_commas("{\"a\": [1, 2, ], \"b\": \"x, }\\\", ]\", }"),
+            "{\"a\": [1, 2 ], \"b\": \"x, }\\\", ]\" }"
         );
+    }
+
+    #[test]
+    fn redact_config_output_json_is_refused_when_unparseable() {
+        let truncated_json = format!("{{\n{FAKE_JUNOS_HASH}\n\"unterminated");
+        let refused = redact_config_output(&truncated_json, "json")
+            .expect_err("unparseable JSON must fail closed");
+        assert!(!refused.to_string().contains(FAKE_JUNOS_HASH), "{refused}");
     }
 
     fn test_inventory() -> Arc<Inventory> {
@@ -379,7 +388,9 @@ mod tests {
                 let args = args_for(format, inherit);
                 let command =
                     build_command(args.config_path.as_deref(), format, args.inherit).unwrap();
-                let out = finish_output(&command, captured_reply(&command), &args).to_string();
+                let out = finish_output(&command, captured_reply(&command), &args)
+                    .unwrap()
+                    .to_string();
                 assert!(
                     out.contains("global") || out.contains("dmz-book"),
                     "{format}/{inherit}: lost the config: {out}"
@@ -391,6 +402,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Junos wraps `| display json` in `<configuration-information>
+    /// <json-output>`; a community name is protected only by its parent key,
+    /// so it must be redacted structurally.
+    #[test]
+    fn json_reply_in_its_real_envelope_has_snmp_communities_redacted() {
+        let reply = format!(
+            "\n<configuration-information>\n<json-output>\n{{\n  \"configuration\" : {{\n    \"snmp\" : {{\n      \"community\" : [\n      {{\n        \"name\" : \"{FAKE_SNMP_COMMUNITY}\",\n        \"authorization\" : \"read-only\"\n      }}\n      ]\n    }}\n  }}\n}}\n</json-output>\n</configuration-information>\n"
+        );
+        let args = args_for("json", false);
+        let command = build_command(args.config_path.as_deref(), "json", false).unwrap();
+        let out = finish_output(&command, &reply, &args).unwrap().to_string();
+        assert!(
+            !out.contains(FAKE_SNMP_COMMUNITY),
+            "community leaked: {out}"
+        );
+        assert!(out.contains("community"), "structure lost: {out}");
     }
 
     #[test]

@@ -237,13 +237,19 @@ pub async fn handle_with_runner(
     for rr in &mut final_results {
         for co in &mut rr.commands {
             if let Some(v) = co.value.take() {
-                co.value = Some(crate::output::process_output(
+                match crate::output::process_output(
                     &co.command,
                     v,
                     args.max_lines,
                     args.max_bytes,
                     args.tail,
-                ));
+                ) {
+                    Ok(processed) => co.value = Some(processed),
+                    Err(error) => {
+                        co.ok = false;
+                        co.error = Some(error.to_string());
+                    }
+                }
             }
         }
     }
@@ -589,6 +595,44 @@ mod tests {
         assert_eq!(results[0].commands[0].command, "c2");
         assert_eq!(results[0].commands[1].command, "c1");
         assert_eq!(results[0].commands[0].value.as_deref(), Some("OUT:r2:c2"));
+    }
+
+    /// At the batch call site, the caps must not cut a secret away from the
+    /// keyword that marks it. The stub echoes the command, so the command
+    /// carries the (fabricated) secret.
+    #[tokio::test]
+    async fn batch_output_is_redacted_before_any_cap() {
+        const BODY: &str = "FAKEsecretBODY0123456789abcdef";
+        let inv = stub_inv(&["r1"]);
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let pol = Arc::new(Policy::build(&inv).unwrap());
+        let command = format!("show x pre-shared-key ascii-text \"$9${BODY}\"");
+        let full_len = format!("OUT:r1:{command}").len() as u32;
+        for max_bytes in 64..=full_len {
+            for tail in [false, true] {
+                let (runner, _) = stub_runner(vec![("r1", OpenBehavior::Ok(Duration::ZERO))]);
+                let args = ExecuteBatchArgs {
+                    devices: vec!["r1".into()],
+                    commands: vec![command.clone()],
+                    command_timeout: 5,
+                    batch_timeout: None,
+                    max_concurrent_devices: 1,
+                    max_lines: None,
+                    max_bytes: Some(max_bytes),
+                    tail,
+                };
+                let results = parse_results(
+                    super::handle_with_runner(args, dm.clone(), pol.clone(), runner)
+                        .await
+                        .unwrap(),
+                );
+                let out = results[0].commands[0].value.clone().unwrap_or_default();
+                assert!(
+                    !out.contains("BODY0123") && !out.contains("456789abcdef"),
+                    "max_bytes={max_bytes} tail={tail}: {out}"
+                );
+            }
+        }
     }
 
     #[tokio::test]
