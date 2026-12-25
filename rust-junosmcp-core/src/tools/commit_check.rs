@@ -308,7 +308,7 @@ mod tests {
         }
     }
 
-    /// GHSA-8vg4 at this call site: `top` hides the verb from a raw-line match.
+    /// At this call site, `top` hides the verb from a raw-line match.
     #[tokio::test]
     async fn relative_navigation_cannot_hide_a_denied_statement() {
         let inv = inv_with(

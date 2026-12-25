@@ -386,7 +386,7 @@ mod tests {
     }
 
     /// A cut that starts just after the keyword must not expose the value:
-    /// redaction runs on the whole output before any cap (GHSA-65vm).
+    /// redaction runs on the whole output before any cap.
     #[test]
     fn every_byte_cap_with_tail_or_head_leaves_no_secret_fragment() {
         let raw = ike_config();

@@ -4,8 +4,8 @@
 //! is a small program: `edit` moves a level, `top`/`up` move it back, quotes
 //! hide keywords, `;` and a bare `\r` separate statements. Matching raw lines
 //! lets `edit system services` + `set telnet` slip past a rule on
-//! `set system services telnet*` (GHSA-8vg4). This module turns every line into
-//! the absolute statement the device will execute, so rules see that instead.
+//! `set system services telnet*`. This module turns every line into the
+//! absolute statement the device will execute, so rules see that instead.
 //!
 //! A line whose meaning depends on state this module cannot know (an
 //! abbreviated verb, `exit`, `copy`, `rename`, `wildcard`, `replace pattern`,

@@ -1927,7 +1927,7 @@ pub async fn get_change_set_status_with_actions(
 /// What one caller's token lets them see of change sets.
 ///
 /// Built once per call from the caller's context, so every tool that returns
-/// change-set content asks the same question (#r93v, #4cg8).
+/// change-set content asks the same question.
 #[derive(Debug, Clone)]
 pub struct ChangeSetAccess {
     /// `None` is unrestricted (stdio, no token context).
@@ -3108,8 +3108,8 @@ mod tests {
         assert!(text.contains("nothing to confirm"), "{text}");
     }
 
-    /// GHSA-8vg4 at the change-set call site: the payload is checked when the
-    /// change set is created, with the same absolute-statement matching.
+    /// At the change-set call site the payload is checked when the change set
+    /// is created, with the same absolute-statement matching.
     #[tokio::test]
     async fn create_change_set_denies_a_statement_hidden_by_navigation() {
         let inv = inv_with(
@@ -4394,7 +4394,7 @@ mod tests {
         .unwrap()
     }
 
-    /// r93v: a token scoped to `lab` must not see `prod`'s change sets.
+    /// A token scoped to `lab` must not see `prod`'s change sets.
     #[tokio::test]
     async fn list_omits_change_sets_outside_the_device_scope() {
         let fixture = access_fixture(false).await;
@@ -4413,7 +4413,7 @@ mod tests {
         assert_eq!(devices, ["lab"]);
     }
 
-    /// r93v: one out-of-scope target hides the whole change set.
+    /// One out-of-scope target hides the whole change set.
     #[tokio::test]
     async fn list_omits_a_change_set_with_any_target_outside_scope() {
         let fixture = access_fixture(true).await;
@@ -4423,7 +4423,7 @@ mod tests {
         assert!(listed.as_array().unwrap().is_empty(), "{listed}");
     }
 
-    /// 4cg8: a read-only token (wildcard tools carry no write tools) gets a
+    /// A read-only token (wildcard tools carry no write tools) gets a
     /// summary, never staged config, even with the flag on.
     #[tokio::test]
     async fn list_withholds_staged_config_from_a_read_only_token() {
@@ -4439,7 +4439,7 @@ mod tests {
         assert_eq!(listed[0]["action_count"], 1);
     }
 
-    /// 4cg8: with `--web-enabled-approver` off nobody gets staged config.
+    /// With `--web-enabled-approver` off nobody gets staged config.
     #[tokio::test]
     async fn list_withholds_staged_config_when_the_flag_is_off() {
         let fixture = access_fixture(false).await;

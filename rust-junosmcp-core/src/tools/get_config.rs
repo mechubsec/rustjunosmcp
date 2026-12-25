@@ -31,8 +31,9 @@ use std::time::Duration;
 /// so secrets are caught regardless of where they sit in the structure; if
 /// an unexpected or malformed device reply makes either unparseable, it is
 /// refused, because parent-key-protected values are invisible to a line scan.
-/// This runs before `max_lines` / `max_bytes` / `tail` output caps are applied (see the caller), so a caps-truncated fragment
-/// is never what reaches this function.
+/// This runs before `max_lines` / `max_bytes` / `tail` output caps are applied
+/// (see the caller), so a caps-truncated fragment is never what reaches this
+/// function.
 fn redact_config_output(text: &str, format: &str) -> Result<String, JmcpError> {
     Ok(match format {
         // Fail closed (as for JSON): XML that does not parse is refused, not
@@ -403,9 +404,9 @@ mod tests {
         }
     }
 
-    /// GHSA-8rjr: Junos wraps `| display json` in
-    /// `<configuration-information><json-output>`; a community name is
-    /// protected only by its parent key, so it must be redacted structurally.
+    /// Junos wraps `| display json` in `<configuration-information>
+    /// <json-output>`; a community name is protected only by its parent key,
+    /// so it must be redacted structurally.
     #[test]
     fn json_reply_in_its_real_envelope_has_snmp_communities_redacted() {
         let reply = format!(

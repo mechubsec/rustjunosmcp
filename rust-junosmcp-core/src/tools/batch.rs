@@ -597,9 +597,9 @@ mod tests {
         assert_eq!(results[0].commands[0].value.as_deref(), Some("OUT:r2:c2"));
     }
 
-    /// GHSA-65vm at the batch call site: the caps must not cut a secret away
-    /// from the keyword that marks it. The stub echoes the command, so the
-    /// command carries the (fabricated) secret.
+    /// At the batch call site, the caps must not cut a secret away from the
+    /// keyword that marks it. The stub echoes the command, so the command
+    /// carries the (fabricated) secret.
     #[tokio::test]
     async fn batch_output_is_redacted_before_any_cap() {
         const BODY: &str = "FAKEsecretBODY0123456789abcdef";

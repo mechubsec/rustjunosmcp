@@ -492,8 +492,8 @@ impl Policy {
     /// `up` and quoting change what a line means, against the absolute
     /// statement each line resolves to ([`crate::config_lines`]). A payload
     /// that cannot be resolved with certainty is refused when the device has
-    /// config rules (GHSA-8vg4). A `delete` or `deactivate` of a parent of a
-    /// denied path is denied too, as it removes what the rule protects.
+    /// config rules. A `delete` or `deactivate` of a parent of a denied path
+    /// is denied too, as it removes what the rule protects.
     pub fn check_config<'a>(
         &'a self,
         router: &str,
@@ -1275,7 +1275,7 @@ mod tests {
         assert_eq!(denied_line(&anchored, payload), Some(1));
     }
 
-    /// GHSA-8vg4: navigation and spelling must not hide a denied statement.
+    /// Navigation and spelling must not hide a denied statement.
     #[test]
     fn config_rules_see_the_absolute_statement_not_the_raw_line() {
         let telnet = policy_denying(&["set system services telnet*"]);
