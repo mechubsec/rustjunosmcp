@@ -14,6 +14,18 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Fixed
 
+- Security (**behaviour change**): config deny rules are now matched against the absolute
+  statement each `set`-format line resolves to, as well as the raw line, in every tool that
+  loads configuration (`commit_check_config`, `load_and_commit_config`,
+  `render_and_apply_j2_template`, change sets). Previously `edit` followed by a relative
+  `set`, `top <command>`, `up`, quoting, or `;`/CR separators could hide a statement from a
+  rule, and the shipped `delete *` rule was bypassed by `top delete ...`. A `delete` or
+  `deactivate` of a parent of a denied path is denied. On a device with config rules, a
+  line that cannot be resolved with certainty (`exit`, `copy`, `rename`, `wildcard`,
+  `replace pattern`, `load`, an abbreviated verb, relative lines after `up`, `exit` or
+  `top <command>`)
+  is refused with an error. Devices without config rules are unaffected. Abbreviated path
+  keywords are not expanded.
 - Security (**behaviour change**): command and RPC output is now redacted before
   `max_lines`, `max_bytes`, `tail` and the `| match`, `| except`, `| last` and `| count`
   filters are applied, in `execute_junos_command`, `execute_junos_command_batch`,

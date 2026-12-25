@@ -3108,6 +3108,53 @@ mod tests {
         assert!(text.contains("nothing to confirm"), "{text}");
     }
 
+    /// GHSA-8vg4 at the change-set call site: the payload is checked when the
+    /// change set is created, with the same absolute-statement matching.
+    #[tokio::test]
+    async fn create_change_set_denies_a_statement_hidden_by_navigation() {
+        let inv = inv_with(
+            r#"{"_blocklist_defaults":{"mode":"blocklist","config":[{"action":"deny","pattern":"delete *"}]},
+                "r1":{"ip":"127.0.0.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let policy = test_policy(inv);
+        let state_dir = TempDir::new().unwrap();
+        let result =
+            create_change_set(
+                CreateChangeSetArgs {
+                    device: "r1".into(),
+                    expected_fingerprint:
+                        "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                            .into(),
+                    actions: vec![JunosAction {
+                        payload: Some(ConfigPayloadSpec {
+                            text: "edit protocols\ntop delete bgp".into(),
+                            format: Some("set".into()),
+                            mode: None,
+                        }),
+                        rollback_source: None,
+                        ..Default::default()
+                    }],
+                },
+                dm,
+                test_coordinator(&state_dir),
+                policy,
+                test_attribution("alice"),
+                None,
+            )
+            .await;
+        assert!(
+            matches!(
+                result,
+                Err(JmcpError::Denied {
+                    line_number: Some(2),
+                    ..
+                })
+            ),
+            "expected Denied on line 2, got {result:?}"
+        );
+    }
+
     fn test_coordinator(state_dir: &TempDir) -> Arc<ChangesetCoordinator> {
         Arc::new(
             ChangesetCoordinator::load(

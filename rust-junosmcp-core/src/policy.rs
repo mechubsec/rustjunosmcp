@@ -487,20 +487,60 @@ impl Policy {
     /// `config_format`. Returns `Err` if `config_format != "set"` and the
     /// device has any effective config rules. Always a fail-open blocklist;
     /// never returns `Decision::DenyAllowlist`.
+    ///
+    /// Rules are matched against each raw line and, because `edit`, `top`,
+    /// `up` and quoting change what a line means, against the absolute
+    /// statement each line resolves to ([`crate::config_lines`]). A payload
+    /// that cannot be resolved with certainty is refused when the device has
+    /// config rules (GHSA-8vg4). A `delete` or `deactivate` of a parent of a
+    /// denied path is denied too, as it removes what the rule protects.
     pub fn check_config<'a>(
         &'a self,
         router: &str,
         config_format: &str,
         config_text: &str,
     ) -> Result<Decision<'a, Action>, JmcpError> {
-        self.policy_for(router).check_config(
+        let policy = self.policy_for(router);
+        let raw_decision = policy.check_config(
             router,
             config_format,
             config_text,
             Action::Deny,
             "set",
             |format| JmcpError::ConfigFormatNotAllowedWithRules { format },
-        )
+        )?;
+        if !raw_decision.is_allowed() || !policy.has_config_rules_for(router) {
+            return Ok(raw_decision);
+        }
+        let statements = crate::config_lines::resolve(config_text).map_err(|unresolved| {
+            JmcpError::Validation(format!(
+                "config line {} cannot be checked against this device's config rules: {}. \
+                 Use absolute `set` and `delete` lines without relative navigation",
+                unresolved.line_number, unresolved.reason
+            ))
+        })?;
+        let rules = policy.config_rules_for(router);
+        for statement in &statements {
+            let deny = |rule: &'a mecmcp_policy::CompiledRule<Action>| Decision::Deny {
+                rule,
+                source: rule.source,
+                line_number: Some(statement.line_number),
+            };
+            let resolved = normalize_input(&statement.text());
+            if let Some(rule) = mecmcp_policy::evaluate(&rules, &resolved)
+                && rule.action == Action::Deny
+            {
+                return Ok(deny(rule));
+            }
+            if let Some(rule) = rules
+                .iter()
+                .find(|rule| rule.action == Action::Deny && removes_denied_path(statement, rule))
+                .copied()
+            {
+                return Ok(deny(rule));
+            }
+        }
+        Ok(Decision::Allow)
     }
 
     /// True if the per-router effective config rule list is non-empty.
@@ -517,6 +557,32 @@ impl Policy {
             devices_with_rules: self.devices_with_rules,
         }
     }
+}
+
+/// Whether `statement` is a `delete` or `deactivate` of a parent of the path
+/// `rule` denies, so it would remove or disable what the rule protects.
+///
+/// Compares token by token, the rule's glob tokens against the statement's
+/// literal ones, and only when the rule goes deeper than the statement; an
+/// equal-depth statement is the ordinary line match.
+fn removes_denied_path(
+    statement: &crate::config_lines::Statement,
+    rule: &mecmcp_policy::CompiledRule<Action>,
+) -> bool {
+    if !matches!(statement.verb.as_str(), "delete" | "deactivate") {
+        return false;
+    }
+    let rule_tokens: Vec<&str> = rule.pattern.split_whitespace().collect();
+    if rule_tokens.len() <= statement.path.len() + 1 {
+        return false;
+    }
+    let token_matches = |pattern: &str, token: &str| {
+        globset::Glob::new(pattern).is_ok_and(|glob| glob.compile_matcher().is_match(token))
+    };
+    std::iter::once(statement.verb.as_str())
+        .chain(statement.path.iter().map(String::as_str))
+        .zip(&rule_tokens)
+        .all(|(token, pattern)| token_matches(pattern, token))
 }
 
 /// Policy key a rule or allowlist entry lives under: the domain a denial came
@@ -1140,6 +1206,135 @@ mod tests {
                 assert_eq!(rule.pattern, "delete *");
             }
             other => panic!("expected Deny, got {other:?}"),
+        }
+    }
+
+    /// A device with `rules` as its config blocklist.
+    fn policy_denying(rules: &[&str]) -> Policy {
+        let rules = rules
+            .iter()
+            .map(|pattern| format!(r#"{{"action":"deny","pattern":"{pattern}"}}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        build_policy(&format!(
+            r#"{{"_blocklist_defaults":{{"config":[{rules}]}},
+                "r1":{{"ip":"1.1.1.1","username":"u","auth":{{"type":"password","password":"x"}}}}}}"#
+        ))
+    }
+
+    fn denied_line(policy: &Policy, payload: &str) -> Option<usize> {
+        match policy.check_config("r1", "set", payload).unwrap() {
+            Decision::Deny { line_number, .. } => line_number,
+            Decision::Allow => None,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    /// GHSA-8vg4: navigation and spelling must not hide a denied statement.
+    #[test]
+    fn config_rules_see_the_absolute_statement_not_the_raw_line() {
+        let telnet = policy_denying(&["set system services telnet*"]);
+        for (payload, line) in [
+            ("edit system services\nset telnet", 2),
+            ("edit system\nedit services\nset telnet", 3),
+            ("edit interfaces\ntop set system services telnet", 2),
+            ("edit system services\nset \"telnet\"", 2),
+            ("set \"system\" services telnet", 1),
+            ("set\tsystem   services\t telnet", 1),
+            ("edit system services\r\nset telnet\r\n", 2),
+            ("set a b; set system services telnet", 1),
+            ("set a b\rset system services telnet", 1),
+            ("# note\rset system services telnet", 1),
+            ("set a b;\nedit system services; set telnet", 2),
+        ] {
+            assert_eq!(denied_line(&telnet, payload), Some(line), "{payload:?}");
+        }
+        let delete_all = policy_denying(&["delete *"]);
+        assert_eq!(
+            denied_line(&delete_all, "edit system\ntop delete protocols bgp"),
+            Some(2)
+        );
+        assert_eq!(
+            denied_line(&delete_all, "edit protocols\ndelete bgp"),
+            Some(2)
+        );
+        assert_eq!(
+            denied_line(&delete_all, "set a b\ndeactivate x\ndelete y"),
+            Some(3)
+        );
+    }
+
+    /// Deleting a parent removes what a rule on its child protects.
+    #[test]
+    fn deleting_a_parent_of_a_denied_path_is_denied() {
+        let policy = policy_denying(&["delete system services telnet*", "deactivate security *"]);
+        assert_eq!(denied_line(&policy, "delete system services"), Some(1));
+        assert_eq!(
+            denied_line(&policy, "edit system\ndelete services"),
+            Some(2)
+        );
+        assert_eq!(denied_line(&policy, "delete system"), Some(1));
+        assert_eq!(denied_line(&policy, "deactivate security"), Some(1));
+        assert_eq!(denied_line(&policy, "delete system login"), None);
+        assert_eq!(denied_line(&policy, "delete system services ssh"), None);
+        assert_eq!(denied_line(&policy, "delete interfaces"), None);
+        // A set of the same parent is not a removal.
+        assert_eq!(denied_line(&policy, "set system services ssh"), None);
+    }
+
+    /// Where the meaning of a line is not certain, rules or not decides.
+    #[test]
+    fn unresolvable_lines_are_refused_only_when_the_device_has_config_rules() {
+        let ruled = policy_denying(&["set system services telnet*"]);
+        for payload in [
+            "edit system\nexit\nset services telnet",
+            "edit system services ssh\nup\nset telnet",
+            "del system services telnet",
+            "copy system services ssh to telnet",
+            "wildcard delete system services telnet*",
+            "replace pattern ssh with telnet",
+            "load override /var/tmp/x",
+            "set system \"services telnet",
+        ] {
+            let error = ruled.check_config("r1", "set", payload).unwrap_err();
+            assert!(
+                matches!(error, JmcpError::Validation(_)),
+                "{payload:?}: {error:?}"
+            );
+            assert!(error.to_string().contains("config line"), "{error}");
+        }
+        let unruled = build_policy(
+            r#"{"r1":{"ip":"1.1.1.1","username":"u","auth":{"type":"password","password":"x"}}}"#,
+        );
+        let payload = "edit system\nexit\nset services telnet";
+        assert!(matches!(
+            unruled.check_config("r1", "set", payload).unwrap(),
+            Decision::Allow
+        ));
+    }
+
+    /// Payloads no rule matches keep working, however they navigate.
+    #[test]
+    fn allowed_payloads_still_pass_with_rules_present() {
+        let policy = policy_denying(&["set system services telnet*", "delete *"]);
+        let payload = "edit interfaces ge-0/0/0\nset description \"uplink; to core\"\n\
+                       edit unit 0\nset family inet address 192.0.2.1/24\ntop\n\
+                       set ge-0/0/1 disable\ntop\nset system host-name \"r 1\"\n# done\n";
+        assert_eq!(denied_line(&policy, payload), None);
+    }
+
+    /// `text` and `xml` loads cannot be resolved, so rules refuse them outright.
+    #[test]
+    fn non_set_formats_are_refused_when_rules_exist() {
+        let policy = policy_denying(&["set system services telnet*"]);
+        for format in ["text", "xml", "SET", " set"] {
+            assert!(
+                matches!(
+                    policy.check_config("r1", format, "system { services { telnet; } }"),
+                    Err(JmcpError::ConfigFormatNotAllowedWithRules { .. })
+                ),
+                "{format}"
+            );
         }
     }
 

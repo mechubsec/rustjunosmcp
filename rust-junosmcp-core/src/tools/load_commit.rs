@@ -350,6 +350,44 @@ mod tests {
         }
     }
 
+    /// GHSA-8vg4 at this call site: `top` hides the verb from a raw-line match.
+    #[tokio::test]
+    async fn relative_navigation_cannot_hide_a_denied_statement() {
+        let inv = inv_with(
+            r#"{
+                "_blocklist_defaults":{"config":[{"action":"deny","pattern":"delete *"}]},
+                "r1":{"ip":"203.0.113.1","port":1,"username":"u","auth":{"type":"password","password":"x"}}
+            }"#,
+        );
+        let dm = Arc::new(DeviceManager::new(inv.clone()));
+        let pol = Arc::new(Policy::build(&inv).unwrap());
+        let r = handle(
+            LoadCommitArgs {
+                device: "r1".into(),
+                config_text: "edit protocols\ntop delete bgp".into(),
+                config_format: "set".into(),
+                mode: "merge".into(),
+                commit_comment: "test".into(),
+                confirm_timeout_mins: None,
+                timeout: 5,
+            },
+            dm,
+            pol,
+            false,
+        )
+        .await;
+        assert!(
+            matches!(
+                r,
+                Err(JmcpError::Denied {
+                    line_number: Some(2),
+                    ..
+                })
+            ),
+            "expected Denied on line 2, got {r:?}"
+        );
+    }
+
     #[tokio::test]
     async fn denied_payload_short_circuits_before_connect() {
         let inv = inv_with(

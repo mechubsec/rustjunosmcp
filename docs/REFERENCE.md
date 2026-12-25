@@ -102,7 +102,15 @@ The `pfe_commands` rule list is independent: a deny on `commands` does not gate 
 The blocklist applies to `execute_junos_command` and `load_and_commit_config`.
 For `load_and_commit_config`, `config_format` must be `set` whenever the
 device has any effective config rules; `text` and `xml` payloads are
-rejected pre-flight in that case.
+rejected pre-flight in that case. Config rules are matched against each line
+as written and against the absolute statement it resolves to, so
+`edit system services` then `set telnet`, `top delete ...`, `up`, quoting,
+`;` and CR separators cannot hide a denied statement, and a `delete` or
+`deactivate` of a parent of a denied path is denied. With config rules, a line
+whose meaning is not certain (`exit`, `copy`, `rename`, `wildcard`,
+`replace pattern`, `load`, an abbreviated verb, or relative lines after
+`top <command>`, or relative lines after `up`/`exit`) is refused until a bare `top`. Abbreviated path keywords (`set sys serv ...`)
+are not expanded.
 
 > **Compat note:** files using `_blocklist_defaults` or per-device
 > `blocklist` are not cross-compatible with Juniper/junos-mcp-server's
