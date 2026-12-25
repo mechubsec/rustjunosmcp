@@ -44,7 +44,7 @@ pub async fn handle(
         args.max_lines,
         args.max_bytes,
         args.tail,
-    );
+    )?;
     Ok(json!(processed))
 }
 

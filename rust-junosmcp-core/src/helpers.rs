@@ -244,7 +244,7 @@ pub fn strip_config_xml_wrapper(raw: &str) -> String {
 
 /// The JSON text inside Junos's `<json-output>` envelope (`| display json`),
 /// or `None` when `raw` has no such element.
-fn strip_json_output_wrapper(raw: &str) -> Option<String> {
+pub(crate) fn strip_json_output_wrapper(raw: &str) -> Option<String> {
     let body = &raw[raw.find("<json-output>")? + "<json-output>".len()..];
     Some(body[..body.rfind("</json-output>")?].trim().to_string())
 }

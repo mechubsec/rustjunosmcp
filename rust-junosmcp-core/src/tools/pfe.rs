@@ -71,7 +71,7 @@ pub async fn handle(
         args.max_lines,
         args.max_bytes,
         args.tail,
-    );
+    )?;
     Ok(json!({
         "fpc_target": fpc_target,
         "output": output,

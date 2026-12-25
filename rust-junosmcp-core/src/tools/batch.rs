@@ -237,13 +237,19 @@ pub async fn handle_with_runner(
     for rr in &mut final_results {
         for co in &mut rr.commands {
             if let Some(v) = co.value.take() {
-                co.value = Some(crate::output::process_output(
+                match crate::output::process_output(
                     &co.command,
                     v,
                     args.max_lines,
                     args.max_bytes,
                     args.tail,
-                ));
+                ) {
+                    Ok(processed) => co.value = Some(processed),
+                    Err(error) => {
+                        co.ok = false;
+                        co.error = Some(error.to_string());
+                    }
+                }
             }
         }
     }

@@ -29,29 +29,34 @@ use std::time::Duration;
 /// `xml` and `json` output is parsed and structurally redacted via
 /// [`mecmcp_redact::junos::redact_xml`] / [`mecmcp_redact::junos::redact_json_value`]
 /// so secrets are caught regardless of where they sit in the structure; if
-/// an unexpected or malformed device reply makes XML unparseable, this falls
-/// back to the same composed line redactor; unparseable JSON is refused,
-/// because its parent-key-protected values are invisible to a line scan. This runs before `max_lines` / `max_bytes` / `tail`
-/// output caps are applied (see the caller), so a caps-truncated fragment
+/// an unexpected or malformed device reply makes either unparseable, it is
+/// refused, because parent-key-protected values are invisible to a line scan.
+/// This runs before `max_lines` / `max_bytes` / `tail` output caps are applied (see the caller), so a caps-truncated fragment
 /// is never what reaches this function.
 fn redact_config_output(text: &str, format: &str) -> Result<String, JmcpError> {
     Ok(match format {
-        "xml" => match mecmcp_redact::junos::redact_xml(text) {
-            Ok(redacted) => redacted,
-            Err(_) => junos_text_fallback(text),
-        },
+        // Fail closed (as for JSON): XML that does not parse is refused, not
+        // half-redacted by a line scan that cannot see parent-key secrets.
+        "xml" => mecmcp_redact::junos::redact_xml(text).map_err(|_| {
+            JmcpError::Validation(
+                "the device's XML configuration could not be parsed, so it cannot be \
+                 redacted reliably; retry with format \"text\" or \"set\""
+                    .into(),
+            )
+        })?,
         // Fail closed: a community name is protected only by its parent key,
         // which the line scan cannot see, so JSON that does not parse is
         // refused rather than half-redacted.
         "json" => {
             let mut value =
-                serde_json::from_str::<Value>(&drop_trailing_commas(text)).map_err(|_| {
-                    JmcpError::Validation(
-                        "the device's JSON configuration could not be parsed, so it cannot be \
+                serde_json::from_str::<Value>(&crate::text_redact::drop_trailing_commas(text))
+                    .map_err(|_| {
+                        JmcpError::Validation(
+                            "the device's JSON configuration could not be parsed, so it cannot be \
                      redacted reliably; retry with format \"text\" or \"set\""
-                            .into(),
-                    )
-                })?;
+                                .into(),
+                        )
+                    })?;
             mecmcp_redact::junos::redact_json_value(&mut value);
             serde_json::to_string_pretty(&value)
                 .map_err(|error| JmcpError::Validation(error.to_string()))?
@@ -61,35 +66,6 @@ fn redact_config_output(text: &str, format: &str) -> Result<String, JmcpError> {
         // choice.
         _ => junos_text_fallback(text),
     })
-}
-
-/// Remove commas that directly precede a closing `}` or `]` (outside strings).
-///
-/// Junos emits `, }` in `| display inheritance | display json` (captured in
-/// `json_inherit.reply`), which no JSON parser accepts; refusing it would make
-/// that combination unusable. Nothing else is repaired.
-fn drop_trailing_commas(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let chars: Vec<char> = text.chars().collect();
-    let (mut in_string, mut escaped) = (false, false);
-    for (index, &ch) in chars.iter().enumerate() {
-        if in_string {
-            let was_escaped = escaped;
-            escaped = ch == '\\' && !was_escaped;
-            in_string = ch != '"' || was_escaped;
-        } else if ch == '"' {
-            in_string = true;
-        } else if ch == ','
-            && chars[index + 1..]
-                .iter()
-                .find(|next| !next.is_whitespace())
-                .is_some_and(|next| matches!(next, '}' | ']'))
-        {
-            continue;
-        }
-        out.push(ch);
-    }
-    out
 }
 
 /// Text/set redaction: [`mecmcp_redact::junos::redact_text`] via
@@ -140,7 +116,7 @@ fn finish_output(command: &str, reply: &str, args: &GetConfigArgs) -> Result<Val
         args.max_lines,
         args.max_bytes,
         args.tail,
-    )))
+    )?))
 }
 
 /// Retrieve the running configuration from a Junos device.
@@ -264,19 +240,9 @@ mod tests {
     }
 
     #[test]
-    fn redact_config_output_xml_falls_back_to_text_redaction_on_unparseable_input() {
-        // A malformed XML fragment (e.g. an unexpected device reply) is not
-        // well-formed; redact_config_output must still scrub the secret
-        // rather than shipping it unredacted. The hash sits on its own line,
-        // clearly delimited, so the line-oriented fallback's bare-crypt-hash
-        // catch-all is unambiguously exercised regardless of the
-        // (deliberately broken) surrounding markup.
+    fn redact_config_output_xml_is_refused_when_unparseable() {
         let truncated_xml = format!("<configuration>\n{FAKE_JUNOS_HASH}\n<unterminated");
-        let out = redact_config_output(&truncated_xml, "xml").unwrap();
-        assert!(
-            !out.contains(FAKE_JUNOS_HASH),
-            "hash leaked via unparseable-XML fallback: {out}"
-        );
+        assert!(redact_config_output(&truncated_xml, "xml").is_err());
     }
 
     #[test]
@@ -292,7 +258,7 @@ mod tests {
     #[test]
     fn trailing_commas_are_dropped_outside_strings_only() {
         assert_eq!(
-            drop_trailing_commas("{\"a\": [1, 2, ], \"b\": \"x, }\\\", ]\", }"),
+            crate::text_redact::drop_trailing_commas("{\"a\": [1, 2, ], \"b\": \"x, }\\\", ]\", }"),
             "{\"a\": [1, 2 ], \"b\": \"x, }\\\", ]\" }"
         );
     }

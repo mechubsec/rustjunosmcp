@@ -7,23 +7,54 @@
 /// Order: redaction of the whole output → pipe modifiers (`| match`,
 /// `| except`, `| count`, `| last`) → line cap → byte cap. Redacting first
 /// means a filter or cut can neither hide the context a redactor needs nor
-/// be used to probe unredacted text; the one shared point for every tool that
-/// returns device output (GHSA-65vm). Pipes the *device* honours, rather than
-/// this function, are applied before it sees the text and are not covered. Returns `raw` unchanged when nothing applies. The
-/// byte cap runs **last** so it is the outermost bound; a caller sizing a
+/// be used to probe unredacted text. It is the one shared point for every
+/// tool that returns device output. Pipes the *device* honours, rather than
+/// this function, are applied before it sees the text and are not covered.
+///
+/// The byte cap runs **last** so it is the outermost bound; a caller sizing a
 /// context window expects the response to never exceed `max_bytes`, even
 /// when a line-cap marker would push it over. The marker can lose its tail
 /// if the budget is tight; that is the correct trade.
+///
+/// # Errors
+///
+/// When `command` asked for `| display json` or `| display xml` and the reply
+/// cannot be parsed, so it cannot be redacted reliably.
 pub fn process_output(
     command: &str,
     raw: String,
     max_lines: Option<u32>,
     max_bytes: Option<u32>,
     tail: bool,
-) -> String {
-    let piped = apply_pipe_modifiers(command, crate::text_redact::redact_device_output(&raw));
+) -> Result<String, crate::error::JmcpError> {
+    process_output_as(
+        command,
+        raw,
+        crate::text_redact::requested_structure(command),
+        max_lines,
+        max_bytes,
+        tail,
+    )
+}
+
+/// [`process_output`] with the expected structure given, for callers whose
+/// output is structured without a `| display` stage in `command`.
+///
+/// # Errors
+///
+/// As [`process_output`].
+pub fn process_output_as(
+    command: &str,
+    raw: String,
+    structure: Option<crate::text_redact::Structure>,
+    max_lines: Option<u32>,
+    max_bytes: Option<u32>,
+    tail: bool,
+) -> Result<String, crate::error::JmcpError> {
+    let redacted = crate::text_redact::redact_device_output(&raw, structure)?;
+    let piped = apply_pipe_modifiers(command, redacted);
     let line_capped = apply_line_cap(piped, max_lines, tail);
-    apply_byte_cap(line_capped, max_bytes, tail)
+    Ok(apply_byte_cap(line_capped, max_bytes, tail))
 }
 
 /// Apply the `| match`, `| except`, `| count`, and `| last N` modifiers rustez
@@ -307,7 +338,31 @@ fn apply_line_cap(s: String, max_lines: Option<u32>, tail: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::process_output;
+    /// Tests run on text that always redacts; unwrap the `Result`.
+    fn process_output(
+        command: &str,
+        raw: String,
+        max_lines: Option<u32>,
+        max_bytes: Option<u32>,
+        tail: bool,
+    ) -> String {
+        super::process_output(command, raw, max_lines, max_bytes, tail).unwrap()
+    }
+
+    /// A `| display inheritance | display json` capture has trailing commas;
+    /// the community must still be masked, and an unparseable reply to a
+    /// `| display json` command is refused rather than line-scanned.
+    #[test]
+    fn display_json_output_is_redacted_or_refused() {
+        let command = "show configuration snmp | display inheritance | display json";
+        let raw = r#"{"snmp":{"community":[{"name":"s3cretCommunity","authorization":"read-only",},],},}"#;
+        let out = super::process_output(command, raw.into(), None, Some(4096), false).unwrap();
+        assert!(!out.contains("s3cretCommunity"), "{out}");
+        let broken = r#"{"snmp":{"community":[{"name":"s3cretCommunity""#;
+        assert!(super::process_output(command, broken.into(), None, None, false).is_err());
+        let plain = super::process_output("show version", broken.into(), None, None, false);
+        assert!(plain.is_ok());
+    }
 
     /// Fabricated IKE PSK body, long enough that a cut leaves a readable tail.
     const SECRET_BODY: &str = "FAKEsecretBODY0123456789abcdef";
@@ -770,7 +825,16 @@ line without"#
 
 #[cfg(test)]
 mod combined_cap_tests {
-    use super::process_output;
+    /// Tests run on text that always redacts; unwrap the `Result`.
+    fn process_output(
+        command: &str,
+        raw: String,
+        max_lines: Option<u32>,
+        max_bytes: Option<u32>,
+        tail: bool,
+    ) -> String {
+        super::process_output(command, raw, max_lines, max_bytes, tail).unwrap()
+    }
 
     /// Regression: with both caps set, the byte cap ran first and the line cap
     /// then appended its marker on top, pushing the result back over the byte
@@ -816,7 +880,16 @@ mod combined_cap_tests {
 
 #[cfg(test)]
 mod tail_cap_tests {
-    use super::process_output;
+    /// Tests run on text that always redacts; unwrap the `Result`.
+    fn process_output(
+        command: &str,
+        raw: String,
+        max_lines: Option<u32>,
+        max_bytes: Option<u32>,
+        tail: bool,
+    ) -> String {
+        super::process_output(command, raw, max_lines, max_bytes, tail).unwrap()
+    }
 
     /// Regression: with both caps tight and `tail` set, the byte cap trimmed
     /// from the front of the string — discarding exactly the newest lines the

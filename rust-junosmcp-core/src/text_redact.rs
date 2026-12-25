@@ -10,33 +10,159 @@ pub fn redact_junos_text(input: &str) -> String {
     mecmcp_redact::junos::redact_text(input)
 }
 
+/// The structured format a caller asked the device for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Structure {
+    /// `| display json`.
+    Json,
+    /// `| display xml`, or an RPC reply.
+    Xml,
+}
+
+/// The structured format `command` asks the device for through a
+/// `| display json` or `| display xml` stage, if any.
+#[must_use]
+pub fn requested_structure(command: &str) -> Option<Structure> {
+    command.split('|').skip(1).find_map(|stage| {
+        match stage.split_whitespace().collect::<Vec<_>>().as_slice() {
+            ["display", "json"] => Some(Structure::Json),
+            ["display", "xml", ..] => Some(Structure::Xml),
+            _ => None,
+        }
+    })
+}
+
+/// Remove commas that directly precede a closing `}` or `]` (outside strings).
+///
+/// Junos emits `, }` in `| display inheritance | display json`, which no JSON
+/// parser accepts. Nothing else is repaired.
+#[must_use]
+pub fn drop_trailing_commas(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let chars: Vec<char> = text.chars().collect();
+    let (mut in_string, mut escaped) = (false, false);
+    for (index, &ch) in chars.iter().enumerate() {
+        if in_string {
+            let was_escaped = escaped;
+            escaped = ch == '\\' && !was_escaped;
+            in_string = ch != '"' || was_escaped;
+        } else if ch == '"' {
+            in_string = true;
+        } else if ch == ','
+            && chars[index + 1..]
+                .iter()
+                .find(|next| !next.is_whitespace())
+                .is_some_and(|next| matches!(next, '}' | ']'))
+        {
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
 /// Redact raw device output of unknown shape: JSON and XML structurally, so
 /// a value protected only by its parent key (an SNMP community) is caught,
-/// anything else as text. Anything that fails to parse falls back to the line
-/// scan. Run on the whole output, before any pipe filter or size cap can cut
-/// away the context a redactor needs (GHSA-65vm).
-#[must_use]
-pub fn redact_device_output(raw: &str) -> String {
-    let trimmed = raw.trim_start();
-    if trimmed.starts_with(['{', '['])
-        && let Ok(mut value) = serde_json::from_str::<serde_json::Value>(raw)
-    {
-        mecmcp_redact::junos::redact_json_value(&mut value);
-        if let Ok(pretty) = serde_json::to_string_pretty(&value) {
-            return pretty;
+/// anything else as text. Runs on the whole output, before any pipe filter or
+/// size cap can cut away the context a redactor needs.
+///
+/// Output that looks like JSON or XML but does not parse falls back to the
+/// line scan, because command output may be legitimate text that begins with
+/// `{` or `[` (a `{master:0}` banner). The exception is when `required` says
+/// the caller asked the device for that format: a reply that should have been
+/// structured and cannot be parsed is withheld, since the line scan cannot see
+/// values protected by their parent key.
+///
+/// # Errors
+///
+/// [`crate::error::JmcpError::Validation`] when `required` output cannot be
+/// parsed and so cannot be redacted reliably.
+pub fn redact_device_output(
+    raw: &str,
+    required: Option<Structure>,
+) -> Result<String, crate::error::JmcpError> {
+    let withheld = || {
+        crate::error::JmcpError::Validation(
+            "the device's structured output could not be parsed, so it cannot be redacted \
+             reliably and was withheld; retry without `| display json` or `| display xml`"
+                .into(),
+        )
+    };
+    let unwrapped = crate::helpers::strip_json_output_wrapper(raw);
+    let body = unwrapped.as_deref().unwrap_or(raw);
+    let trimmed = body.trim_start();
+    if trimmed.starts_with(['{', '[']) {
+        let repaired = drop_trailing_commas(body);
+        if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&repaired)
+            && let Ok(pretty) = {
+                mecmcp_redact::junos::redact_json_value(&mut value);
+                serde_json::to_string_pretty(&value)
+            }
+        {
+            return Ok(pretty);
+        }
+        if required == Some(Structure::Json) {
+            return Err(withheld());
+        }
+    } else if required == Some(Structure::Json) && trimmed.starts_with('<') {
+        return Err(withheld());
+    }
+    if trimmed.starts_with('<') {
+        match mecmcp_redact::junos::redact_xml(raw) {
+            Ok(redacted) => return Ok(redacted),
+            Err(_) if required == Some(Structure::Xml) => return Err(withheld()),
+            Err(_) => {}
         }
     }
-    if trimmed.starts_with('<')
-        && let Ok(redacted) = mecmcp_redact::junos::redact_xml(raw)
-    {
-        return redacted;
-    }
-    redact_junos_text(raw)
+    Ok(redact_junos_text(raw))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const INHERIT_JSON: &str = r#"{"configuration":{"snmp":{"community":[{"name":"s3cretCommunity","authorization":"read-only",},],},},}"#;
+
+    #[test]
+    fn trailing_comma_json_is_redacted_structurally() {
+        let out = redact_device_output(INHERIT_JSON, None).unwrap();
+        assert!(!out.contains("s3cretCommunity"), "{out}");
+        assert!(out.contains("community"), "{out}");
+    }
+
+    #[test]
+    fn requested_json_that_does_not_parse_is_withheld() {
+        let broken = r#"{"snmp":{"community":[{"name":"s3cretCommunity""#;
+        assert!(redact_device_output(broken, Some(Structure::Json)).is_err());
+        let wrapped = "<json-output>{\"a\": nope</json-output>";
+        assert!(redact_device_output(wrapped, Some(Structure::Json)).is_err());
+    }
+
+    #[test]
+    fn requested_xml_that_does_not_parse_is_withheld() {
+        let broken = "<snmp><community><name>s3cretCommunity</name><unterminated";
+        assert!(redact_device_output(broken, Some(Structure::Xml)).is_err());
+    }
+
+    #[test]
+    fn text_starting_with_a_brace_is_still_line_scanned() {
+        let banner = "{master:0}\nroot@lab> show version\nModel: vsrx";
+        let out = redact_device_output(banner, None).unwrap();
+        assert!(out.contains("Model: vsrx"), "{out}");
+    }
+
+    #[test]
+    fn display_stages_are_detected() {
+        assert_eq!(
+            requested_structure("show configuration | display inheritance | display json"),
+            Some(Structure::Json)
+        );
+        assert_eq!(
+            requested_structure("show x | display xml | match a"),
+            Some(Structure::Xml)
+        );
+        assert_eq!(requested_structure("show x | match \"display json\""), None);
+    }
 
     /// Vetted non-secret `session` text from #579 (and the config keywords).
     const PRESERVED: &[&str] = &[
