@@ -71,6 +71,10 @@ All notable user-facing changes are recorded here. Format loosely follows
   Comments, attributes such as `operation="delete"`, namespaces and several top-level
   elements are still accepted. `rust-junosmcp-core` now declares `quick-xml`, already in
   the lockfile.
+- The configuration path check no longer refuses `set routing-instances X route-distinguisher
+  65000:100` or destination and static NAT `match destination-address <prefix>` (also
+  `destination-address-name`, `static-nat prefix` and `prefix-name`) on an exact catalog
+  match: the CLI writes those container values without their schema leaf keyword (#793).
 
 ### Changed
 
