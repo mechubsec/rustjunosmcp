@@ -24,8 +24,8 @@ pub enum Structure {
 #[must_use]
 pub fn requested_structure(command: &str) -> Option<Structure> {
     // Every `|` counts, even a quoted one: guessing at quotes could miss a real
-    // stage and lose the fail-closed check, so the words must match exactly.
-    command.split('|').skip(1).find_map(|stage| {
+    // stage and lose the fail-closed check. JSON wins, as its check is stricter.
+    let requested = command.split('|').skip(1).filter_map(|stage| {
         let mut words = stage.split_whitespace();
         // Junos accepts any unambiguous prefix of a pipe keyword.
         if !"display".starts_with(words.next()?) {
@@ -39,7 +39,8 @@ pub fn requested_structure(command: &str) -> Option<Structure> {
         } else {
             None
         }
-    })
+    });
+    requested.max_by_key(|structure| *structure == Structure::Json)
 }
 
 /// Remove commas that directly precede a closing `}` or `]` (outside strings).
@@ -220,6 +221,10 @@ mod tests {
         );
         assert_eq!(
             requested_structure(r#"show x | match '"' | display json"#),
+            Some(Structure::Json)
+        );
+        assert_eq!(
+            requested_structure(r#"show x | except "Z|display xml |Y" | display json"#),
             Some(Structure::Json)
         );
         // Junos accepts abbreviated pipe keywords.
