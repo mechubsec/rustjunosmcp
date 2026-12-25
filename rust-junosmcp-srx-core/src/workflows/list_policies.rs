@@ -43,11 +43,17 @@
 //! `get-firewall-policies-hit-count`. Corrected here and in the spec (MEC-53
 //! §12). It is opt-in (`include_hit_counts`, default `false`) and, since it
 //! is enrichment rather than the tool's core deterministic answer, a failed
-//! or unparsable hit-count reply degrades to `hit_count: None` on every
-//! policy (logged via `tracing::warn!`) instead of failing the whole call —
-//! the policy list itself must never be masked by a failure in the secondary
-//! RPC. The hit-count reply's internal element shape is still unconfirmed
-//! (same tool limitation noted above prevented capturing structured XML).
+//! or unparsable hit-count reply degrades to `hit_count: None` instead of
+//! failing the whole call — the policy list itself must never be masked by a
+//! failure in the secondary RPC. The gap is never silent: whenever a policy
+//! ends up without a requested count, `hit_count_warning` says so and names
+//! any reply elements that could not be read.
+//!
+//! The hit-count reply's internal element shape is still unconfirmed (same
+//! tool limitation noted above prevented capturing structured XML), so two
+//! candidate shapes are accepted: `<policy-hit-count-entry>` with
+//! `policy-hit-count-*` fields (the names in the `junos-catalog` RPC note),
+//! and `<policy-hit-count>` inside a `<security-context>`.
 //!
 //! # Junos XML schema (published `get-firewall-policies-information` schema;
 //! RPC/arg names above are live-confirmed, reply element names below are
@@ -90,7 +96,7 @@ use crate::{SrxError, SrxToolResponse};
 use rust_junosmcp_core::device_manager::PooledDevice;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// Default page size (Junos branch SRX policy tables are bounded — low
 /// thousands — so `limit`/`offset` is a page guard, not a hard cap).
@@ -203,7 +209,8 @@ pub struct SecurityPolicy {
     /// Session logging configuration.
     pub log: PolicyLog,
     /// Hit count, when `include_hit_counts` was requested and the join
-    /// succeeded for this policy. `None` otherwise — never a stand-in zero.
+    /// succeeded for this policy. `None` otherwise — never a stand-in zero;
+    /// `hit_count_warning` then explains the gap.
     pub hit_count: Option<u64>,
 }
 
@@ -216,6 +223,31 @@ pub struct PolicyListData {
     pub truncated: bool,
     /// Total policies found before `offset`/`limit` was applied.
     pub total_count: u32,
+    /// Set when `include_hit_counts` was requested but some policies (counted
+    /// before `offset`/`limit`) have no hit count. Those counts are unknown,
+    /// not zero.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hit_count_warning: Option<String>,
+}
+
+/// Key a hit count is joined on: `(from_zone, to_zone, policy_name)`.
+type PolicyKey = (String, String, String);
+
+/// Outcome of a requested hit-count fetch.
+#[derive(Debug, Default)]
+pub struct HitCounts {
+    counts: HashMap<PolicyKey, u64>,
+    /// Why counts may be missing, when the reply could not be fully read.
+    problem: Option<String>,
+}
+
+impl HitCounts {
+    fn failed(problem: &str) -> Self {
+        Self {
+            counts: HashMap::new(),
+            problem: Some(problem.to_string()),
+        }
+    }
 }
 
 // ── `run()` — async entry point ───────────────────────────────────────────────
@@ -254,7 +286,7 @@ pub async fn run(
             .await
         {
             Ok(xml) => match parse_hit_counts(&xml) {
-                Ok(map) => Some(map),
+                Ok(hit_counts) => Some(hit_counts),
                 Err(e) => {
                     tracing::warn!(
                         router = %args.router,
@@ -262,7 +294,9 @@ pub async fn run(
                         "get-security-policies-hit-count reply did not match expected schema; \
                          returning policies without hit counts"
                     );
-                    None
+                    Some(HitCounts::failed(
+                        "the hit-count reply was not readable XML",
+                    ))
                 }
             },
             Err(e) => {
@@ -271,7 +305,7 @@ pub async fn run(
                     error = %e,
                     "get-security-policies-hit-count RPC failed; returning policies without hit counts"
                 );
-                None
+                Some(HitCounts::failed("the hit-count RPC failed"))
             }
         }
     } else {
@@ -291,7 +325,7 @@ pub async fn run(
 /// `SrxToolResponse`. Pure, unit-testable entry point.
 pub fn parse(
     reply_xml: &str,
-    hit_counts: Option<&HashMap<(String, String, String), u64>>,
+    hit_counts: Option<&HitCounts>,
     offset: u32,
     limit: u32,
 ) -> Result<SrxToolResponse<PolicyListData>, SrxError> {
@@ -363,10 +397,25 @@ pub fn parse(
         }
     }
 
+    let mut hit_count_warning = None;
     if let Some(hc) = hit_counts {
         for p in &mut all_policies {
             let key = (p.from_zone.clone(), p.to_zone.clone(), p.name.clone());
-            p.hit_count = hc.get(&key).copied();
+            p.hit_count = hc.counts.get(&key).copied();
+        }
+        let missing = all_policies
+            .iter()
+            .filter(|p| p.hit_count.is_none())
+            .count();
+        if missing > 0 {
+            let problem = hc
+                .problem
+                .as_deref()
+                .unwrap_or("the hit-count reply has no entry for them");
+            hit_count_warning = Some(format!(
+                "hit count unknown for {missing} of {} policies: {problem}",
+                all_policies.len()
+            ));
         }
     }
 
@@ -380,14 +429,22 @@ pub fn parse(
         policies,
         truncated,
         total_count,
+        hit_count_warning,
     }))
 }
 
-/// Parse the (unconfirmed-shape) hit-count reply into a
-/// `(from_zone, to_zone, policy_name) -> hit_count` map.
-fn parse_hit_counts(reply_xml: &str) -> Result<HashMap<(String, String, String), u64>, SrxError> {
+/// Most reply element names quoted in a [`HitCounts`] problem.
+const MAX_UNREAD_NAMES: usize = 20;
+
+/// Parse the (unconfirmed-shape) hit-count reply. Accepts both candidate
+/// shapes from the module docs, wherever the entries sit in the reply.
+/// Per-node errors, and element names that kept a count from being read, land
+/// in [`HitCounts::problem`].
+fn parse_hit_counts(reply_xml: &str) -> Result<HitCounts, SrxError> {
     let re_nodes = crate::xml::multi_re_split(reply_xml)?;
-    let mut map = HashMap::new();
+    let mut counts = HashMap::new();
+    let mut problems: Vec<String> = Vec::new();
+    let mut unread_names: BTreeSet<String> = BTreeSet::new();
     for re_node in &re_nodes {
         let doc = roxmltree::Document::parse(&re_node.inner_xml)
             .map_err(|e| SrxError::Parse(format!("roxmltree: {e}")))?;
@@ -399,45 +456,92 @@ fn parse_hit_counts(reply_xml: &str) -> Result<HashMap<(String, String, String),
             // as "no policies".
             if tag != "not-configured" {
                 tracing::debug!(node = %re_node.re_name, error_tag = %tag, "hit-count node error");
+                let node = match re_node.re_name.as_str() {
+                    "" => "the device",
+                    name => name,
+                };
+                problems.push(format!("{node} refused the hit-count request ({tag})"));
             }
             continue;
         }
-        for ctx in doc
+        let entries: Vec<_> = doc
             .descendants()
-            .filter(|n| n.is_element() && n.tag_name().name() == "security-context")
-        {
-            let ctx_info = ctx
-                .children()
-                .find(|n| n.is_element() && n.tag_name().name() == "context-information");
-            let from_zone = ctx_info
-                .as_ref()
-                .and_then(|c| child_text(c, "source-zone-name"))
-                .unwrap_or_else(|| "any".to_string());
-            let to_zone = ctx_info
-                .as_ref()
-                .and_then(|c| child_text(c, "destination-zone-name"))
-                .unwrap_or_else(|| "any".to_string());
-            // Percy M8: this must walk `ctx` (the current security-context),
-            // not `doc` — iterating the whole document here attributes every
-            // policy-hit-count in the reply to the *last* zone-pair context,
-            // silently overwriting counts for identically-named policies in
-            // other zone pairs.
-            for hc in ctx
-                .descendants()
-                .filter(|n| n.is_element() && n.tag_name().name() == "policy-hit-count")
-            {
-                let Some(name) = child_text(&hc, "policy-name") else {
-                    continue;
-                };
-                let Some(count) = child_text(&hc, "hit-count").and_then(|t| t.parse::<u64>().ok())
-                else {
-                    continue;
-                };
-                map.insert((from_zone.clone(), to_zone.clone(), name), count);
+            .filter(|n| match n.tag_name().name() {
+                "policy-hit-count-entry" => true,
+                "policy-hit-count" => security_context(n).is_some(),
+                _ => false,
+            })
+            .collect();
+        if entries.is_empty() {
+            unread_names.extend(element_names(doc.root().descendants()));
+        }
+        for entry in entries {
+            match parse_hit_count_entry(&entry) {
+                Some((key, count)) => {
+                    counts.insert(key, count);
+                }
+                None => unread_names.extend(element_names(entry.descendants())),
             }
         }
     }
-    Ok(map)
+
+    if !unread_names.is_empty() {
+        let dropped = unread_names.len().saturating_sub(MAX_UNREAD_NAMES);
+        let names: Vec<_> = unread_names.into_iter().take(MAX_UNREAD_NAMES).collect();
+        let more = if dropped > 0 {
+            format!(" and {dropped} more")
+        } else {
+            String::new()
+        };
+        problems.push(format!(
+            "could not read a count from these reply elements: {}{more}",
+            names.join(", ")
+        ));
+    }
+    let problem = (!problems.is_empty()).then(|| problems.join("; "));
+    Ok(HitCounts { counts, problem })
+}
+
+/// Read one hit-count entry in either shape. `None` when its policy name,
+/// count or zones cannot be read — zones are never guessed.
+fn parse_hit_count_entry(entry: &roxmltree::Node<'_, '_>) -> Option<(PolicyKey, u64)> {
+    // Zones come from the entry's own context, not from the whole document:
+    // identically-named policies in other zone pairs must keep their own
+    // counts (Percy M8).
+    let context = security_context(entry);
+    let zone = |entry_tag: &str, context_tag: &str| {
+        child_text(entry, entry_tag).or_else(|| {
+            let zone_name = context?
+                .children()
+                .find(|n| n.tag_name().name() == "context-information")
+                .and_then(|info| child_text(&info, context_tag));
+            Some(zone_name.unwrap_or_else(|| "any".to_string()))
+        })
+    };
+    let from_zone = zone("policy-hit-count-from-zone", "source-zone-name")?;
+    let to_zone = zone("policy-hit-count-to-zone", "destination-zone-name")?;
+    let name = child_text(entry, "policy-hit-count-policy-name")
+        .or_else(|| child_text(entry, "policy-name"))?;
+    let count = child_text(entry, "policy-hit-count-count")
+        .or_else(|| child_text(entry, "hit-count"))?
+        .parse()
+        .ok()?;
+    Some(((from_zone, to_zone, name), count))
+}
+
+fn security_context<'a, 'input>(
+    node: &roxmltree::Node<'a, 'input>,
+) -> Option<roxmltree::Node<'a, 'input>> {
+    node.ancestors()
+        .find(|n| n.tag_name().name() == "security-context")
+}
+
+fn element_names<'a, 'input: 'a>(
+    nodes: impl Iterator<Item = roxmltree::Node<'a, 'input>>,
+) -> impl Iterator<Item = String> {
+    nodes
+        .filter(|n| n.is_element())
+        .map(|n| n.tag_name().name().to_string())
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -740,6 +844,10 @@ mod tests {
             ),
             42u64,
         );
+        let hc = HitCounts {
+            counts: hc,
+            problem: None,
+        };
         let resp = parse(&xml, Some(&hc), 0, 500).expect("parse should not error");
         let data = resp.data.expect("data present");
         assert_eq!(data.policies[0].hit_count, Some(42));
@@ -757,7 +865,7 @@ mod tests {
         let xml = fixture("hit_counts_two_contexts.xml");
         let hc = parse_hit_counts(&xml).expect("parse_hit_counts should not error");
         assert_eq!(
-            hc.get(&(
+            hc.counts.get(&(
                 "trust".to_string(),
                 "untrust".to_string(),
                 "allow-web".to_string()
@@ -765,12 +873,122 @@ mod tests {
             Some(&11)
         );
         assert_eq!(
-            hc.get(&(
+            hc.counts.get(&(
                 "dmz".to_string(),
                 "untrust".to_string(),
                 "allow-web".to_string()
             )),
             Some(&99)
+        );
+    }
+
+    #[test]
+    fn hit_counts_read_with_catalog_field_names() {
+        // Made-up sample, not a device capture. Field names come from
+        // junos-catalog/catalog/notes/rpc/get-security-policies-hit-count.md,
+        // which does not name the outer element: that one is a guess.
+        let hc = parse_hit_counts(&fixture("hit_counts_catalog_names.xml"))
+            .expect("parse_hit_counts should not error");
+        let count = |from: &str, to: &str, name: &str| {
+            hc.counts
+                .get(&(from.to_string(), to.to_string(), name.to_string()))
+                .copied()
+        };
+        assert_eq!(count("trust", "untrust", "allow-web"), Some(11));
+        assert_eq!(count("trust", "untrust", "deny-rest"), Some(0));
+        assert_eq!(count("dmz", "untrust", "allow-web"), Some(99));
+    }
+
+    /// Policies of `zone_pair_multiple.xml` joined with a hit-count reply.
+    fn joined(hit_count_xml: &str) -> PolicyListData {
+        let hc = parse_hit_counts(hit_count_xml).expect("parse_hit_counts should not error");
+        parse(&fixture("zone_pair_multiple.xml"), Some(&hc), 0, 500)
+            .expect("parse should not error")
+            .data
+            .expect("data present")
+    }
+
+    #[test]
+    fn complete_hit_counts_carry_no_warning() {
+        let data = joined(&fixture("hit_counts_catalog_names.xml"));
+        assert_eq!(data.policies[0].hit_count, Some(11));
+        assert_eq!(data.policies[1].hit_count, Some(0));
+        assert_eq!(data.hit_count_warning, None);
+    }
+
+    #[test]
+    fn hit_counts_not_requested_carry_no_warning() {
+        let resp = parse(&fixture("zone_pair_multiple.xml"), None, 0, 500).expect("parse");
+        assert_eq!(resp.data.expect("data present").hit_count_warning, None);
+    }
+
+    #[test]
+    fn unknown_hit_count_entry_fields_are_reported() {
+        let xml = fixture("hit_counts_catalog_names.xml")
+            .replace("policy-hit-count-count", "policy-hit-count-total");
+        let data = joined(&xml);
+        assert!(data.policies.iter().all(|p| p.hit_count.is_none()));
+        let warning = data.hit_count_warning.expect("warning present");
+        assert!(warning.contains("2 of 2 policies"), "{warning}");
+        assert!(warning.contains("policy-hit-count-total"), "{warning}");
+    }
+
+    #[test]
+    fn unknown_hit_count_entry_element_is_reported() {
+        let xml =
+            fixture("hit_counts_catalog_names.xml").replace("policy-hit-count-entry", "hit-row");
+        let warning = joined(&xml).hit_count_warning.expect("warning present");
+        assert!(warning.contains("hit-row"), "{warning}");
+    }
+
+    #[test]
+    fn hit_count_entry_without_zones_is_reported_not_guessed() {
+        let xml = fixture("hit_counts_catalog_names.xml")
+            .replace("policy-hit-count-from-zone", "source-zone");
+        let hc = parse_hit_counts(&xml).expect("parse_hit_counts should not error");
+        assert!(hc.counts.is_empty());
+        assert!(hc.problem.expect("problem present").contains("source-zone"));
+    }
+
+    #[test]
+    fn policy_absent_from_hit_count_reply_is_reported() {
+        let xml = fixture("hit_counts_catalog_names.xml").replace("deny-rest", "other-rule");
+        let data = joined(&xml);
+        assert_eq!(data.policies[0].hit_count, Some(11));
+        assert_eq!(data.policies[1].hit_count, None);
+        let warning = data.hit_count_warning.expect("warning present");
+        assert!(warning.contains("1 of 2 policies"), "{warning}");
+        assert!(warning.contains("no entry"), "{warning}");
+    }
+
+    #[test]
+    fn per_node_hit_count_error_is_reported_as_an_error() {
+        let warning = joined(&fixture("clustered_permission_denied.xml"))
+            .hit_count_warning
+            .expect("warning present");
+        assert!(warning.contains("node0"), "{warning}");
+        assert!(warning.contains("access-denied"), "{warning}");
+        assert!(!warning.contains("no entry"), "{warning}");
+    }
+
+    #[test]
+    fn unknown_element_list_is_capped() {
+        let fields: String = (0..30).map(|i| format!("<field-{i}/>")).collect();
+        let hc = parse_hit_counts(&format!("<rpc-reply>{fields}</rpc-reply>"))
+            .expect("parse_hit_counts should not error");
+        // 30 fields plus <rpc-reply>, 20 of them listed.
+        let problem = hc.problem.expect("problem present");
+        assert!(problem.ends_with(" and 11 more"), "{problem}");
+    }
+
+    #[test]
+    fn failed_hit_count_fetch_is_reported() {
+        let hc = HitCounts::failed("the hit-count RPC failed");
+        let resp = parse(&fixture("zone_pair_multiple.xml"), Some(&hc), 0, 500).expect("parse");
+        let warning = resp.data.expect("data present").hit_count_warning;
+        assert_eq!(
+            warning.as_deref(),
+            Some("hit count unknown for 2 of 2 policies: the hit-count RPC failed")
         );
     }
 }

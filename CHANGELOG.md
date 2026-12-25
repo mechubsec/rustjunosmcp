@@ -6,6 +6,14 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `srx_list_policies` with `include_hit_counts` no longer returns null hit counts without
+  saying why. When any policy has no count, the new optional `hit_count_warning` gives the
+  number affected and names the reply elements it could not read. It also reads the
+  `policy-hit-count-*` field names listed in the Junos catalog, next to the names it read
+  before. Neither set has been confirmed against a live device yet.
+
 ## [3.3.0] - 2026-12-25
 
 Security release: upgrade now. It closes ways around change approval and config deny rules,
