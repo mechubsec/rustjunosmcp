@@ -25,7 +25,11 @@ All notable user-facing changes are recorded here. Format loosely follows
   `replace pattern`, `load`, an abbreviated verb, relative lines after `up`, `exit` or
   `top <command>`)
   is refused with an error. Devices without config rules are unaffected. Abbreviated path
-  keywords are not expanded.
+  keywords are not expanded, and several leaf statements on one line are not split.
+- Security (**behaviour change**): config rules now also see each element of an unquoted
+  bracketed list (`set system services [ telnet ssh ]`). On a device with config rules, an
+  unbalanced, nested or empty list, a list after a non-`set`-like verb, or one that expands
+  to more than 256 statements is refused.
 - Security (**behaviour change**): command and RPC output is now redacted before
   `max_lines`, `max_bytes`, `tail` and the `| match`, `| except`, `| last` and `| count`
   filters are applied, in `execute_junos_command`, `execute_junos_command_batch`,

@@ -12,8 +12,15 @@
 //! `load`, any verb not listed) is an [`Unresolved`] error: the caller refuses
 //! the payload, because a rule cannot be applied to it with certainty.
 //!
-//! Path keywords are not expanded (`set sys serv telnet` stays as typed); that
-//! needs the device's schema and is not attempted here.
+//! An unquoted `[ a b ]` list expands to one statement per element (at most
+//! [`MAX_EXPANDED_STATEMENTS`]); unbalanced, nested or empty lists are refused.
+//!
+//! Known limits, both because they need the device's schema: path keywords are
+//! not expanded (`set sys serv telnet` stays as typed), and several leaf
+//! statements on one line (`set snmp community x view v authorization
+//! read-write`) are not split, so a rule on the trailing leaf
+//! (`set snmp community x authorization*`) does not match that line. Anchor such
+//! rules with a wildcard before the leaf.
 
 /// Verbs of the form `<verb> <path...>` whose path is relative to the level.
 const PATH_VERBS: &[&str] = &[
@@ -90,8 +97,10 @@ pub fn resolve(text: &str) -> Result<Vec<Statement>, Unresolved> {
             if segment.chars().any(|ch| ch.is_control() && ch != '\t') {
                 return Err(fail("it contains a control character"));
             }
-            for tokens in split_statements(segment).map_err(fail)? {
-                apply(&tokens, &mut level, &mut statements, line_number).map_err(fail)?;
+            for pieces in split_statements(segment).map_err(fail)? {
+                for tokens in expand_lists(&pieces).map_err(fail)? {
+                    apply(&tokens, &mut level, &mut statements, line_number).map_err(fail)?;
+                }
             }
         }
     }
@@ -172,16 +181,88 @@ fn apply(
     Ok(())
 }
 
+/// A token of a statement: a word (quotes removed) or an unquoted list bracket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Piece {
+    Word(String),
+    Open,
+    Close,
+}
+
+/// Most statements one bracketed-list line may expand into.
+const MAX_EXPANDED_STATEMENTS: usize = 256;
+
+/// Expand every unquoted `[ a b ]` into one token list per element, keeping
+/// the tokens around it. Nested, unbalanced or empty lists, a list in verb
+/// position or after a non-path verb, and more than
+/// [`MAX_EXPANDED_STATEMENTS`] results are refused.
+fn expand_lists(pieces: &[Piece]) -> Result<Vec<Vec<String>>, &'static str> {
+    let mut variants: Vec<Vec<String>> = vec![Vec::new()];
+    let mut list: Option<Vec<String>> = None;
+    let mut saw_list = false;
+    for piece in pieces {
+        match (piece, list.as_mut()) {
+            (Piece::Word(word), None) => variants.iter_mut().for_each(|v| v.push(word.clone())),
+            (Piece::Word(word), Some(items)) => items.push(word.clone()),
+            (Piece::Open, None) => {
+                list = Some(Vec::new());
+                saw_list = true;
+            }
+            (Piece::Open, Some(_)) => return Err("it nests `[` lists"),
+            (Piece::Close, None) => return Err("it has a `]` without a `[`"),
+            (Piece::Close, Some(items)) => {
+                if items.is_empty() {
+                    return Err("it has an empty `[ ]` list");
+                }
+                if variants.len().saturating_mul(items.len()) > MAX_EXPANDED_STATEMENTS {
+                    return Err("a `[ ]` list expands to too many statements");
+                }
+                variants = variants
+                    .iter()
+                    .flat_map(|variant| {
+                        items.iter().map(|item| {
+                            let mut next = variant.clone();
+                            next.push(item.clone());
+                            next
+                        })
+                    })
+                    .collect();
+                list = None;
+            }
+        }
+    }
+    if list.is_some() {
+        return Err("it has a `[` without a `]`");
+    }
+    if !saw_list {
+        return Ok(variants);
+    }
+    // `[` is only understood in the arguments of `set`-like verbs.
+    let verb = match pieces {
+        [Piece::Word(top), Piece::Word(verb), ..] if top == "top" => verb,
+        [Piece::Word(verb), ..] => verb,
+        _ => return Err("a `[ ]` list is not allowed here"),
+    };
+    if !PATH_VERBS.contains(&verb.as_str()) {
+        return Err("a `[ ]` list is only understood after set-like verbs");
+    }
+    Ok(variants)
+}
+
 /// Split one line into statements at unquoted `;` and `\r`, and each
-/// statement into tokens at unquoted whitespace, with quotes removed.
-fn split_statements(line: &str) -> Result<Vec<Vec<String>>, &'static str> {
+/// statement into pieces at unquoted whitespace, with quotes removed. An
+/// unquoted `[` at the start of a token, and `]` at its end, are list brackets.
+fn split_statements(line: &str) -> Result<Vec<Vec<Piece>>, &'static str> {
     let mut statements = Vec::new();
-    let mut tokens: Vec<String> = Vec::new();
+    let mut pieces: Vec<Piece> = Vec::new();
     let mut token = String::new();
     let mut in_token = false;
     let mut quoted = false;
-    let mut chars = line.chars();
+    let mut chars = line.chars().peekable();
     while let Some(ch) = chars.next() {
+        let ends_token = |next: Option<&char>| {
+            next.is_none_or(|next| next.is_whitespace() || matches!(next, ';' | '\r' | ']'))
+        };
         match ch {
             '\\' if quoted => {
                 token.push(chars.next().ok_or("it ends inside a quoted string")?);
@@ -191,18 +272,26 @@ fn split_statements(line: &str) -> Result<Vec<Vec<String>>, &'static str> {
                 in_token = true;
             }
             _ if quoted => token.push(ch),
-            ';' | '\r' => {
+            '[' if !in_token => pieces.push(Piece::Open),
+            ']' if !token.contains('[') && ends_token(chars.peek()) => {
                 if in_token {
-                    tokens.push(std::mem::take(&mut token));
+                    pieces.push(Piece::Word(std::mem::take(&mut token)));
                     in_token = false;
                 }
-                if !tokens.is_empty() {
-                    statements.push(std::mem::take(&mut tokens));
+                pieces.push(Piece::Close);
+            }
+            ';' | '\r' => {
+                if in_token {
+                    pieces.push(Piece::Word(std::mem::take(&mut token)));
+                    in_token = false;
+                }
+                if !pieces.is_empty() {
+                    statements.push(std::mem::take(&mut pieces));
                 }
             }
             _ if ch.is_whitespace() => {
                 if in_token {
-                    tokens.push(std::mem::take(&mut token));
+                    pieces.push(Piece::Word(std::mem::take(&mut token)));
                     in_token = false;
                 }
             }
@@ -216,10 +305,10 @@ fn split_statements(line: &str) -> Result<Vec<Vec<String>>, &'static str> {
         return Err("it ends inside a quoted string");
     }
     if in_token {
-        tokens.push(token);
+        pieces.push(Piece::Word(token));
     }
-    if !tokens.is_empty() {
-        statements.push(tokens);
+    if !pieces.is_empty() {
+        statements.push(pieces);
     }
     Ok(statements)
 }
@@ -312,6 +401,39 @@ mod tests {
             texts("# note\rset system services telnet"),
             ["set system services telnet"]
         );
+    }
+
+    #[test]
+    fn bracketed_lists_expand_to_one_statement_per_element() {
+        assert_eq!(texts("set a b [ c d ] e"), ["set a b c e", "set a b d e"]);
+        assert_eq!(texts("set a [c d]"), ["set a c", "set a d"]);
+        assert_eq!(texts("set a [ c ]"), ["set a c"]);
+        assert_eq!(texts("set a [ b c ] [ x y ]").len(), 4);
+        assert_eq!(texts(r#"set a "[" b "]""#), ["set a [ b ]"]);
+        assert_eq!(texts("set a [ \"x y\" z ]"), [r#"set a "x y""#, "set a z"]);
+        assert_eq!(texts("set a b[0] c"), ["set a b[0] c"]);
+    }
+
+    #[test]
+    fn malformed_or_oversized_lists_are_refused() {
+        for payload in [
+            "set a [ b",
+            "set a b ]",
+            "set a [ [ b ] ]",
+            "set a [ ]",
+            "[ set ] a b",
+            "edit [ a b ]",
+            "top [ set ] a",
+        ] {
+            assert!(resolve(payload).is_err(), "{payload}");
+        }
+        let many = (0..17).map(|n| n.to_string()).collect::<Vec<_>>().join(" ");
+        let payload = format!("set a [ {many} ] [ {many} ]");
+        assert_eq!(
+            reason(&payload),
+            "a `[ ]` list expands to too many statements"
+        );
+        assert_eq!(texts(&format!("set a [ {many} ]")).len(), 17);
     }
 
     #[test]

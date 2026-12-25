@@ -1230,6 +1230,51 @@ mod tests {
         }
     }
 
+    /// A bracketed list is several statements; a rule on one element applies.
+    #[test]
+    fn config_rules_see_each_element_of_a_bracketed_list() {
+        let telnet = policy_denying(&["set system services telnet*"]);
+        for payload in [
+            "set system services [ telnet ssh ]",
+            "set system services [telnet ssh]",
+            "set system services [ ssh telnet ] ;",
+            "edit system\nset services [ ssh telnet ]",
+            "set system [ services ] [ telnet ]",
+        ] {
+            assert!(denied_line(&telnet, payload).is_some(), "{payload}");
+        }
+        for payload in [
+            "set system services [ ssh netconf ]",
+            "set system services ssh protocol-version [ v2 ]",
+            r#"set system login message "[ telnet ]""#,
+        ] {
+            assert_eq!(denied_line(&telnet, payload), None, "{payload}");
+        }
+        for payload in [
+            "set system services [ ssh telnet",
+            "set system services ssh telnet ]",
+            "set system services [ [ ssh ] telnet ]",
+            "set system services [ ]",
+            "edit [ system services ]",
+        ] {
+            assert!(
+                telnet.check_config("r1", "set", payload).is_err(),
+                "{payload}"
+            );
+        }
+    }
+
+    /// Known limit: several leaf statements on one line are not split, because
+    /// that needs the device schema; documented in `config_lines`.
+    #[test]
+    fn several_leaves_on_one_line_are_a_known_gap() {
+        let rule = policy_denying(&["set snmp community x authorization*"]);
+        let payload = "set snmp community x view v authorization read-write";
+        assert_eq!(denied_line(&rule, payload), None);
+        let anchored = policy_denying(&["set snmp community * authorization*"]);
+        assert_eq!(denied_line(&anchored, payload), Some(1));
+    }
+
     /// GHSA-8vg4: navigation and spelling must not hide a denied statement.
     #[test]
     fn config_rules_see_the_absolute_statement_not_the_raw_line() {

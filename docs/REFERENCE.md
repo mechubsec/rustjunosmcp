@@ -109,8 +109,15 @@ as written and against the absolute statement it resolves to, so
 `deactivate` of a parent of a denied path is denied. With config rules, a line
 whose meaning is not certain (`exit`, `copy`, `rename`, `wildcard`,
 `replace pattern`, `load`, an abbreviated verb, or relative lines after
-`top <command>`, or relative lines after `up`/`exit`) is refused until a bare `top`. Abbreviated path keywords (`set sys serv ...`)
-are not expanded.
+`top <command>`, or relative lines after `up`/`exit`) is refused until a bare `top`.
+A bracketed list (`set system services [ telnet ssh ]`) is checked as one statement
+per element; unbalanced, nested or empty lists, and lists that expand to more than
+256 statements, are refused. Not covered, because it needs the device's schema:
+abbreviated path keywords (`set sys serv ...`) are not expanded, and several leaf
+statements on one line (`set snmp community x view v authorization read-write`) are
+matched as the one statement they are written as, so a rule on a trailing leaf does
+not match. Write such rules with a leading wildcard (`set snmp community * authorization*`),
+or keep config rules to paths whose leaves are the last token.
 
 > **Compat note:** files using `_blocklist_defaults` or per-device
 > `blocklist` are not cross-compatible with Juniper/junos-mcp-server's
