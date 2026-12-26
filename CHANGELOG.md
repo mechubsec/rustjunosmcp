@@ -15,10 +15,17 @@ All notable user-facing changes are recorded here. Format loosely follows
   before. An SRX1600 on Junos 25.4R1 uses the catalog names.
 - `srx_list_policies` reads every rule when the device puts each one in its own `<policies>`
   element, as Junos 25.4R1 does. Before, only the first rule of each zone pair could be
-  read. The 13 extra fields that release sends (VRFs, identity feeds, tags and others) no
-  longer fail the call when they are empty or at their default. **Behaviour change:** any
-  other value in them still fails the call, so a rule never looks broader than it is; a
-  permit rule with application services such as IDP is one example.
+  read. The extra fields that release sends (VRFs, identity feeds, tags and others) no
+  longer fail the call when they are empty or at their default. Any other value in the ones
+  that limit what a rule matches still fails the call, so a rule never looks broader than it
+  is.
+- `srx_list_policies` no longer reports a permit rule with IDP, UTM or other services as a
+  plain `permit` when the device only flags them, and no longer fails when it lists them. The
+  new optional `services` field names them for every action; a service this server does not
+  know is listed too, and `unspecified` means the device did not name any.
+- `srx_list_policies` no longer reports `log: "none"` for rules that log. **Behaviour
+  change:** the new value `"enabled"` means sessions are logged but the reply does not say
+  whether at start or close.
 - **Behaviour change:** `srx_list_policies` returns an error when it finds no policy in a
   reply it does not understand, such as plain text. Before, it returned an empty list.
 

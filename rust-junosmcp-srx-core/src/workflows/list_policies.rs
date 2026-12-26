@@ -68,8 +68,17 @@
 //! call, so a rule never looks broader than it is. A reply with no readable
 //! policy is an error too, unless it plainly says there are none.
 //!
-//! `<policy-log>` is not confirmed: that device sent an empty `<log/>` instead,
-//! which this parser does not read.
+//! # Services and logging
+//!
+//! The action carries bare flags: `<log/>` and `<application-services/>` say
+//! that sessions are logged and that services are attached, without details.
+//! `<log/>` is **live-confirmed** on the SRX1600 for rules that log at session
+//! start and for rules that log at session close; `<application-services/>`
+//! matches the CLI text of a vSRX on Junos 26.2R1. The details, when present,
+//! are in `<policy-log>` and `<policy-application-services>` next to the action;
+//! those names come from Juniper's published 25.4 schema and have not been seen
+//! filled in on a device. That schema gives most services a status text, and the
+//! CLI shows `disabled` for one that is off, so `disabled` is not listed.
 //!
 //! ```xml
 //! <security-policies>
@@ -95,7 +104,7 @@
 //!         </applications>
 //!         <policy-action>
 //!           <action-type>permit</action-type>
-//!           <policy-log><session-init/><session-close/></policy-log>
+//!           <log/>
 //!         </policy-action>
 //!       </policy-information>
 //!     </policies>
@@ -163,7 +172,7 @@ pub enum PolicyAction {
     Reject,
     /// Traffic is permitted with one or more services attached (IDP, UTM, …).
     PermitWithServices {
-        /// Attached service tag names, e.g. `["idp", "utm-policy"]`.
+        /// Same list as the rule's `services`, e.g. `["idp", "utm"]`.
         services: Vec<String>,
     },
 }
@@ -194,6 +203,8 @@ pub enum PolicyLog {
     SessionClose,
     /// Log at both session initiation and close.
     Both,
+    /// Sessions are logged, but the reply does not say when.
+    Enabled,
 }
 
 /// One security policy entry.
@@ -217,6 +228,10 @@ pub struct SecurityPolicy {
     pub applications: Vec<String>,
     /// Action taken for matching traffic.
     pub action: PolicyAction,
+    /// Services attached to the rule, whatever its action (IDP, UTM, …), by the
+    /// device's own names. `"unspecified"` when it does not name them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<String>,
     /// Session logging configuration.
     pub log: PolicyLog,
     /// Hit count, when `include_hit_counts` was requested and the join
@@ -651,6 +666,8 @@ const KNOWN_POLICY_INFORMATION_CHILDREN: &[&str] = &[
     "destination-addresses",
     "applications",
     "policy-action",
+    "policy-application-services",
+    "policy-log",
 ];
 
 /// Children of `<policy-information>` that are accepted only at the value that
@@ -681,7 +698,6 @@ const DEFAULT_ONLY_CHILDREN: &[(&str, &[&str], &str)] = &[
     ),
     ("source-tags", &["source-tag", "gbp-src-tag"], "0"),
     ("destination-tags", &["destination-tag", "gbp-dst-tag"], "0"),
-    ("policy-application-services", &[], ""),
 ];
 
 /// Whether `field` holds exactly the given elements and text.
@@ -693,6 +709,70 @@ fn holds_exactly(field: &roxmltree::Node<'_, '_>, elements: &[&str], text: &str)
         .filter_map(|n| n.text())
         .collect();
     element_names(inside).eq(elements.iter().copied()) && found_text.trim() == text
+}
+
+/// Reported when the device says services are attached but does not name them.
+const UNSPECIFIED_SERVICE: &str = "unspecified";
+
+fn child<'a, 'input>(
+    node: &roxmltree::Node<'a, 'input>,
+    tag_name: &str,
+) -> Option<roxmltree::Node<'a, 'input>> {
+    node.children().find(|n| n.tag_name().name() == tag_name)
+}
+
+/// Services attached to a rule. An unknown service is listed like any other;
+/// only one the device marks `disabled` is left out.
+fn attached_services(
+    pi: &roxmltree::Node<'_, '_>,
+    action_node: &roxmltree::Node<'_, '_>,
+) -> Vec<String> {
+    let flag = child(action_node, "application-services");
+    let status = child(pi, "policy-application-services");
+    let mut services = BTreeSet::new();
+    let mut unnamed = false;
+    for entry in flag.iter().chain(&status).flat_map(|n| n.children()) {
+        let text = entry.text().unwrap_or_default().trim();
+        if entry.is_element() {
+            if !text.eq_ignore_ascii_case("disabled") {
+                services.insert(entry.tag_name().name().to_string());
+            }
+        } else if entry.is_text() && !text.is_empty() {
+            unnamed = true;
+        }
+    }
+    if unnamed || (flag.is_some() && services.is_empty()) {
+        services.insert(UNSPECIFIED_SERVICE.to_string());
+    }
+    services.into_iter().collect()
+}
+
+/// Session logging of a rule. `<policy-log>` says when; a bare `<log/>` in the
+/// action only says that sessions are logged.
+fn session_logging(
+    pi: &roxmltree::Node<'_, '_>,
+    action_node: &roxmltree::Node<'_, '_>,
+) -> PolicyLog {
+    let policy_log = child(pi, "policy-log").or_else(|| child(action_node, "policy-log"));
+    let events: Vec<_> = policy_log
+        .iter()
+        .flat_map(|n| n.children())
+        .filter(|n| n.is_element())
+        .map(|n| n.tag_name().name())
+        .collect();
+    let has = |names: [&str; 2]| events.iter().any(|event| names.contains(event));
+    match (
+        has(["log-session-creation", "session-init"]),
+        has(["log-session-close", "session-close"]),
+    ) {
+        (true, true) => PolicyLog::Both,
+        (true, false) => PolicyLog::SessionInit,
+        (false, true) => PolicyLog::SessionClose,
+        (false, false) if !events.is_empty() || child(action_node, "log").is_some() => {
+            PolicyLog::Enabled
+        }
+        (false, false) => PolicyLog::None,
+    }
 }
 
 fn parse_policy_information(
@@ -764,19 +844,11 @@ fn parse_policy_information(
     let action_type = child_text(&action_node, "action-type")
         .ok_or_else(|| SrxError::schema_mismatch("get-firewall-policies", "action-type"))?;
 
-    let services: Vec<String> = action_node
-        .children()
-        .find(|n| n.is_element() && n.tag_name().name() == "application-services")
-        .map(|svc| {
-            svc.children()
-                .filter(|n| n.is_element())
-                .map(|n| n.tag_name().name().to_string())
-                .collect()
-        })
-        .unwrap_or_default();
-
+    let services = attached_services(pi, &action_node);
     let action = match action_type.as_str() {
-        "permit" if !services.is_empty() => PolicyAction::PermitWithServices { services },
+        "permit" if !services.is_empty() => PolicyAction::PermitWithServices {
+            services: services.clone(),
+        },
         "permit" => PolicyAction::Permit,
         "deny" => PolicyAction::Deny,
         "reject" => PolicyAction::Reject,
@@ -786,25 +858,6 @@ fn parse_policy_information(
             )));
         }
     };
-
-    let log = action_node
-        .children()
-        .find(|n| n.is_element() && n.tag_name().name() == "policy-log")
-        .map(|log_node| {
-            let init = log_node
-                .children()
-                .any(|n| n.is_element() && n.tag_name().name() == "session-init");
-            let close = log_node
-                .children()
-                .any(|n| n.is_element() && n.tag_name().name() == "session-close");
-            match (init, close) {
-                (true, true) => PolicyLog::Both,
-                (true, false) => PolicyLog::SessionInit,
-                (false, true) => PolicyLog::SessionClose,
-                (false, false) => PolicyLog::None,
-            }
-        })
-        .unwrap_or_default();
 
     Ok(SecurityPolicy {
         from_zone: from_zone.to_string(),
@@ -816,7 +869,8 @@ fn parse_policy_information(
         destination_addresses,
         applications,
         action,
-        log,
+        services,
+        log: session_logging(pi, &action_node),
         hit_count: None,
     })
 }
@@ -934,7 +988,6 @@ mod tests {
                 "destination-tags",
                 "<destination-tag><gbp-dst-tag>7</gbp-dst-tag></destination-tag>",
             ),
-            ("policy-application-services", "<idp/>"),
         ] {
             let err = parse(&with_content(&xml, field, content), None, 0, 500)
                 .expect_err(&format!("{field} must be refused at a non-default value"));
@@ -943,6 +996,95 @@ mod tests {
                 "{field}: {err}"
             );
         }
+    }
+
+    /// The first (permit) and last (deny) rule of the real-shaped fixture, with
+    /// `flags` added to every action and `fields` to every rule.
+    fn first_and_last(flags: &str, services: &str, fields: &str) -> [SecurityPolicy; 2] {
+        let xml = fixture("one_container_per_rule.xml")
+            .replace("</action-type>", &format!("</action-type>{flags}"))
+            .replace(
+                "<policy-application-services>",
+                &format!("{fields}<policy-application-services>{services}"),
+            );
+        let resp = parse(&xml, None, 0, 500).expect("the list must not fail");
+        let policies = resp.data.expect("data present").policies;
+        assert_eq!(policies.len(), 4);
+        [policies[0].clone(), policies[3].clone()]
+    }
+
+    fn permit_with(services: &[&str]) -> PolicyAction {
+        PolicyAction::PermitWithServices {
+            services: services.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn bare_log_flag_reports_logging_without_guessing_when() {
+        for rule in first_and_last("<log/>", "", "") {
+            assert_eq!(rule.log, PolicyLog::Enabled);
+        }
+        for rule in first_and_last("<count/>", "", "") {
+            assert_eq!(rule.log, PolicyLog::None);
+        }
+    }
+
+    #[test]
+    fn policy_log_element_says_when_sessions_are_logged() {
+        let init = "<log-session-creation/>";
+        let close = "<log-session-close/>";
+        for (inside, expected) in [
+            (init.to_string(), PolicyLog::SessionInit),
+            (close.to_string(), PolicyLog::SessionClose),
+            (format!("{init}{close}"), PolicyLog::Both),
+            ("<example-event/>".to_string(), PolicyLog::Enabled),
+        ] {
+            let policy_log = format!("<policy-log>{inside}</policy-log>");
+            for flags in ["", "<log/>"] {
+                for rule in first_and_last(flags, "", &policy_log) {
+                    assert_eq!(rule.log, expected, "{flags}{policy_log}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bare_services_flag_is_not_reported_as_a_plain_permit() {
+        let [permit, _] = first_and_last("<application-services/>", "", "");
+        assert_eq!(permit.action, permit_with(&["unspecified"]));
+        assert_eq!(permit.services, ["unspecified"]);
+    }
+
+    #[test]
+    fn named_services_are_listed_even_when_unknown() {
+        let services = "<idp>enabled</idp><uac-policy>disabled</uac-policy>\
+                        <security-intelligence>example-feed</security-intelligence>\
+                        <example-service><example-name>x</example-name></example-service>";
+        let expected = ["example-service", "idp", "security-intelligence"];
+        for flags in ["", "<application-services/>"] {
+            let [permit, deny] = first_and_last(flags, services, "");
+            assert_eq!(permit.action, permit_with(&expected));
+            assert_eq!(permit.services, expected);
+            // A blocking rule keeps its action and still shows its services.
+            assert_eq!(deny.action, PolicyAction::Deny);
+            assert_eq!(deny.services, expected);
+        }
+    }
+
+    #[test]
+    fn disabled_services_leave_a_plain_permit() {
+        let [permit, _] = first_and_last("", "<idp>disabled</idp><utm> Disabled </utm>", "");
+        assert_eq!(permit.action, PolicyAction::Permit);
+        assert!(permit.services.is_empty());
+        // The device says something is attached, so do not contradict it.
+        let [permit, _] = first_and_last("<application-services/>", "<idp>disabled</idp>", "");
+        assert_eq!(permit.action, permit_with(&["unspecified"]));
+    }
+
+    #[test]
+    fn unnamed_text_in_services_counts_as_a_service() {
+        let [permit, _] = first_and_last("", "example text", "");
+        assert_eq!(permit.action, permit_with(&["unspecified"]));
     }
 
     #[test]
