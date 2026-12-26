@@ -6,6 +6,12 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-12-25
+
+Patch release: `srx_list_policies` now reads the policy replies that Junos 25.4R1 sends,
+including hit counts, attached services and logging. Clients that match on the `log` field
+must accept the new value `"enabled"`.
+
 ### Fixed
 
 - `srx_list_policies` with `include_hit_counts` no longer returns null hit counts without
