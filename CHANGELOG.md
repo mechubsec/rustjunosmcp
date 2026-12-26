@@ -12,7 +12,15 @@ All notable user-facing changes are recorded here. Format loosely follows
   saying why. When any policy has no count, the new optional `hit_count_warning` gives the
   number affected and names the reply elements it could not read. It also reads the
   `policy-hit-count-*` field names listed in the Junos catalog, next to the names it read
-  before. Neither set has been confirmed against a live device yet.
+  before. An SRX1600 on Junos 25.4R1 uses the catalog names.
+- `srx_list_policies` reads every rule when the device puts each one in its own `<policies>`
+  element, as Junos 25.4R1 does. Before, only the first rule of each zone pair could be
+  read. The 13 extra fields that release sends (VRFs, identity feeds, tags and others) no
+  longer fail the call when they are empty or at their default. **Behaviour change:** any
+  other value in them still fails the call, so a rule never looks broader than it is; a
+  permit rule with application services such as IDP is one example.
+- **Behaviour change:** `srx_list_policies` returns an error when it finds no policy in a
+  reply it does not understand, such as plain text. Before, it returned an empty list.
 
 ## [3.3.0] - 2026-12-25
 

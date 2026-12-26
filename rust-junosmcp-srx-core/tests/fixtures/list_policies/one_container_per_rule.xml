@@ -1,0 +1,218 @@
+<security-policies xmlns:junos="http://xml.juniper.net/junos/25.4R0/junos" junos:style="brief">
+  <default-policy>deny-all</default-policy>
+  <default-policy-log-profile-id>0</default-policy-log-profile-id>
+  <pre-id-default-policy>permit-all</pre-id-default-policy>
+  <default-http-mux-policy>permit-all</default-http-mux-policy>
+  <security-context>
+    <context-information>
+      <source-zone-name>red</source-zone-name>
+      <destination-zone-name>blue</destination-zone-name>
+    </context-information>
+    <policies>
+      <policy-information>
+        <policy-name>example-web</policy-name>
+        <policy-state>enabled</policy-state>
+        <policy-identifier>41</policy-identifier>
+        <scope-policy-identifier>0</scope-policy-identifier>
+        <policy-sequence-number>1</policy-sequence-number>
+        <log-profile-id>0</log-profile-id>
+        <multiple-source-zones junos:style="brief">
+        </multiple-source-zones>
+        <multiple-destination-zones junos:style="brief">
+        </multiple-destination-zones>
+        <source-vrfs junos:style="brief">
+          <source-vrf><source-vrf-name>any</source-vrf-name></source-vrf>
+        </source-vrfs>
+        <destination-vrfs junos:style="brief">
+          <destination-vrf><destination-vrf-name>any</destination-vrf-name></destination-vrf>
+        </destination-vrfs>
+        <source-addresses junos:style="brief">
+          <source-address><address-name>example-clients</address-name></source-address>
+        </source-addresses>
+        <destination-addresses junos:style="brief">
+          <destination-address><address-name>example-servers</address-name></destination-address>
+        </destination-addresses>
+        <applications junos:style="brief">
+          <application><application-name>junos-https</application-name></application>
+        </applications>
+        <source-identities junos:style="brief">
+        </source-identities>
+        <destination-identity-context junos:style="brief">
+        </destination-identity-context>
+        <source-identities-feeds junos:style="brief">
+          <source-identity-feed><feed-name>any</feed-name></source-identity-feed>
+        </source-identities-feeds>
+        <destination-identities-feeds junos:style="brief">
+          <destination-identity-feed><feed-name>any</feed-name></destination-identity-feed>
+        </destination-identities-feeds>
+        <source-tags junos:style="brief">
+          <source-tag><gbp-src-tag>0</gbp-src-tag></source-tag>
+        </source-tags>
+        <destination-tags junos:style="brief">
+          <destination-tag><gbp-dst-tag>0</gbp-dst-tag></destination-tag>
+        </destination-tags>
+        <policy-action>
+          <action-type>permit</action-type>
+        </policy-action>
+        <policy-application-services>
+        </policy-application-services>
+      </policy-information>
+    </policies>
+    <policies>
+      <policy-information>
+        <policy-name>example-dns</policy-name>
+        <policy-state>enabled</policy-state>
+        <policy-identifier>42</policy-identifier>
+        <scope-policy-identifier>0</scope-policy-identifier>
+        <policy-sequence-number>2</policy-sequence-number>
+        <log-profile-id>0</log-profile-id>
+        <multiple-source-zones junos:style="brief">
+        </multiple-source-zones>
+        <multiple-destination-zones junos:style="brief">
+        </multiple-destination-zones>
+        <source-vrfs junos:style="brief">
+          <source-vrf><source-vrf-name>any</source-vrf-name></source-vrf>
+        </source-vrfs>
+        <destination-vrfs junos:style="brief">
+          <destination-vrf><destination-vrf-name>any</destination-vrf-name></destination-vrf>
+        </destination-vrfs>
+        <source-addresses junos:style="brief">
+          <source-address><address-name>any</address-name></source-address>
+        </source-addresses>
+        <destination-addresses junos:style="brief">
+          <destination-address><address-name>example-servers</address-name></destination-address>
+        </destination-addresses>
+        <applications junos:style="brief">
+          <application><application-name>junos-dns-udp</application-name></application>
+        </applications>
+        <source-identities junos:style="brief">
+        </source-identities>
+        <destination-identity-context junos:style="brief">
+        </destination-identity-context>
+        <source-identities-feeds junos:style="brief">
+          <source-identity-feed><feed-name>any</feed-name></source-identity-feed>
+        </source-identities-feeds>
+        <destination-identities-feeds junos:style="brief">
+          <destination-identity-feed><feed-name>any</feed-name></destination-identity-feed>
+        </destination-identities-feeds>
+        <source-tags junos:style="brief">
+          <source-tag><gbp-src-tag>0</gbp-src-tag></source-tag>
+        </source-tags>
+        <destination-tags junos:style="brief">
+          <destination-tag><gbp-dst-tag>0</gbp-dst-tag></destination-tag>
+        </destination-tags>
+        <policy-action>
+          <action-type>permit</action-type>
+        </policy-action>
+        <policy-application-services>
+        </policy-application-services>
+      </policy-information>
+    </policies>
+    <policies>
+      <policy-information>
+        <policy-name>example-deny</policy-name>
+        <policy-state>enabled</policy-state>
+        <policy-identifier>43</policy-identifier>
+        <scope-policy-identifier>0</scope-policy-identifier>
+        <policy-sequence-number>3</policy-sequence-number>
+        <log-profile-id>0</log-profile-id>
+        <multiple-source-zones junos:style="brief">
+        </multiple-source-zones>
+        <multiple-destination-zones junos:style="brief">
+        </multiple-destination-zones>
+        <source-vrfs junos:style="brief">
+          <source-vrf><source-vrf-name>any</source-vrf-name></source-vrf>
+        </source-vrfs>
+        <destination-vrfs junos:style="brief">
+          <destination-vrf><destination-vrf-name>any</destination-vrf-name></destination-vrf>
+        </destination-vrfs>
+        <source-addresses junos:style="brief">
+          <source-address><address-name>any</address-name></source-address>
+        </source-addresses>
+        <destination-addresses junos:style="brief">
+          <destination-address><address-name>any</address-name></destination-address>
+        </destination-addresses>
+        <applications junos:style="brief">
+          <application><application-name>any</application-name></application>
+        </applications>
+        <source-identities junos:style="brief">
+        </source-identities>
+        <destination-identity-context junos:style="brief">
+        </destination-identity-context>
+        <source-identities-feeds junos:style="brief">
+          <source-identity-feed><feed-name>any</feed-name></source-identity-feed>
+        </source-identities-feeds>
+        <destination-identities-feeds junos:style="brief">
+          <destination-identity-feed><feed-name>any</feed-name></destination-identity-feed>
+        </destination-identities-feeds>
+        <source-tags junos:style="brief">
+          <source-tag><gbp-src-tag>0</gbp-src-tag></source-tag>
+        </source-tags>
+        <destination-tags junos:style="brief">
+          <destination-tag><gbp-dst-tag>0</gbp-dst-tag></destination-tag>
+        </destination-tags>
+        <policy-action>
+          <action-type>deny</action-type>
+        </policy-action>
+        <policy-application-services>
+        </policy-application-services>
+      </policy-information>
+    </policies>
+  </security-context>
+  <security-context>
+    <context-information>
+      <source-zone-name>blue</source-zone-name>
+      <destination-zone-name>red</destination-zone-name>
+    </context-information>
+    <policies>
+      <policy-information>
+        <policy-name>example-deny</policy-name>
+        <policy-state>enabled</policy-state>
+        <policy-identifier>44</policy-identifier>
+        <scope-policy-identifier>0</scope-policy-identifier>
+        <policy-sequence-number>1</policy-sequence-number>
+        <log-profile-id>0</log-profile-id>
+        <multiple-source-zones junos:style="brief">
+        </multiple-source-zones>
+        <multiple-destination-zones junos:style="brief">
+        </multiple-destination-zones>
+        <source-vrfs junos:style="brief">
+          <source-vrf><source-vrf-name>any</source-vrf-name></source-vrf>
+        </source-vrfs>
+        <destination-vrfs junos:style="brief">
+          <destination-vrf><destination-vrf-name>any</destination-vrf-name></destination-vrf>
+        </destination-vrfs>
+        <source-addresses junos:style="brief">
+          <source-address><address-name>any</address-name></source-address>
+        </source-addresses>
+        <destination-addresses junos:style="brief">
+          <destination-address><address-name>any</address-name></destination-address>
+        </destination-addresses>
+        <applications junos:style="brief">
+          <application><application-name>any</application-name></application>
+        </applications>
+        <source-identities junos:style="brief">
+        </source-identities>
+        <destination-identity-context junos:style="brief">
+        </destination-identity-context>
+        <source-identities-feeds junos:style="brief">
+          <source-identity-feed><feed-name>any</feed-name></source-identity-feed>
+        </source-identities-feeds>
+        <destination-identities-feeds junos:style="brief">
+          <destination-identity-feed><feed-name>any</feed-name></destination-identity-feed>
+        </destination-identities-feeds>
+        <source-tags junos:style="brief">
+          <source-tag><gbp-src-tag>0</gbp-src-tag></source-tag>
+        </source-tags>
+        <destination-tags junos:style="brief">
+          <destination-tag><gbp-dst-tag>0</gbp-dst-tag></destination-tag>
+        </destination-tags>
+        <policy-action>
+          <action-type>deny</action-type>
+        </policy-action>
+        <policy-application-services>
+        </policy-application-services>
+      </policy-information>
+    </policies>
+  </security-context>
+</security-policies>
