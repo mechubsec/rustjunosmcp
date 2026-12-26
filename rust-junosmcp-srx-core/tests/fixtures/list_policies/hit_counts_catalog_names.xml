@@ -1,0 +1,25 @@
+<rpc-reply>
+  <policy-hit-count>
+    <policy-hit-count-entry>
+      <policy-hit-count-from-zone>trust</policy-hit-count-from-zone>
+      <policy-hit-count-to-zone>untrust</policy-hit-count-to-zone>
+      <policy-hit-count-policy-name>allow-web</policy-hit-count-policy-name>
+      <policy-hit-count-count>11</policy-hit-count-count>
+      <policy-hit-count-action>Permit</policy-hit-count-action>
+    </policy-hit-count-entry>
+    <policy-hit-count-entry>
+      <policy-hit-count-from-zone>trust</policy-hit-count-from-zone>
+      <policy-hit-count-to-zone>untrust</policy-hit-count-to-zone>
+      <policy-hit-count-policy-name>deny-rest</policy-hit-count-policy-name>
+      <policy-hit-count-count>0</policy-hit-count-count>
+      <policy-hit-count-action>Deny</policy-hit-count-action>
+    </policy-hit-count-entry>
+    <policy-hit-count-entry>
+      <policy-hit-count-from-zone>dmz</policy-hit-count-from-zone>
+      <policy-hit-count-to-zone>untrust</policy-hit-count-to-zone>
+      <policy-hit-count-policy-name>allow-web</policy-hit-count-policy-name>
+      <policy-hit-count-count>99</policy-hit-count-count>
+      <policy-hit-count-action>Permit</policy-hit-count-action>
+    </policy-hit-count-entry>
+  </policy-hit-count>
+</rpc-reply>
