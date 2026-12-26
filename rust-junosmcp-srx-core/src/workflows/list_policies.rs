@@ -49,19 +49,30 @@
 //! ends up without a requested count, `hit_count_warning` says so and names
 //! any reply elements that could not be read.
 //!
-//! The hit-count reply's internal element shape is still unconfirmed (same
-//! tool limitation noted above prevented capturing structured XML), so two
-//! candidate shapes are accepted: `<policy-hit-count-entry>` with
-//! `policy-hit-count-*` fields (the names in the `junos-catalog` RPC note),
-//! and `<policy-hit-count>` inside a `<security-context>`.
+//! Two reply shapes are accepted: `<policy-hit-count-entry>` with
+//! `policy-hit-count-*` fields, **live-confirmed** on an SRX1600 (Junos
+//! 25.4R1), and `<policy-hit-count>` inside a `<security-context>`, never seen
+//! on a device.
 //!
-//! # Junos XML schema (published `get-firewall-policies-information` schema;
-//! RPC/arg names above are live-confirmed, reply element names below are
-//! NOT independently confirmed against raw RPC-reply XML — the capture tool
-//! available this session does not structure this RPC's reply)
+//! # Reply shape
+//!
+//! **Live-confirmed** on an SRX1600 (Junos 25.4R1), shortened below: the root is
+//! `<security-policies>`, and each rule has its **own** `<policies>` element, so
+//! a zone pair with three rules has three. Older samples use
+//! `<security-policies-information>` and one `<policies>` for all rules; both
+//! are read.
+//!
+//! The device also sends fields this tool does not report (VRFs, identity
+//! feeds, tags, …). They are accepted only at the value that restricts nothing
+//! (`DEFAULT_ONLY_CHILDREN`); any other value, and any unknown field, fails the
+//! call, so a rule never looks broader than it is. A reply with no readable
+//! policy is an error too, unless it plainly says there are none.
+//!
+//! `<policy-log>` is not confirmed: that device sent an empty `<log/>` instead,
+//! which this parser does not read.
 //!
 //! ```xml
-//! <security-policies-information>
+//! <security-policies>
 //!   <security-context>
 //!     <context-information>
 //!       <source-zone-name>trust</source-zone-name>
@@ -89,7 +100,7 @@
 //!       </policy-information>
 //!     </policies>
 //!   </security-context>
-//! </security-policies-information>
+//! </security-policies>
 //! ```
 
 use crate::{SrxError, SrxToolResponse};
@@ -330,6 +341,9 @@ pub fn parse(
     limit: u32,
 ) -> Result<SrxToolResponse<PolicyListData>, SrxError> {
     let re_nodes = crate::xml::multi_re_split(reply_xml)?;
+    if re_nodes.is_empty() {
+        return Err(unread_reply(["multi-routing-engine-results".to_string()]));
+    }
 
     // Chassis cluster: policy config is synced, but defensively de-duplicate
     // identical policies by (from_zone, to_zone, name) across nodes rather
@@ -357,6 +371,7 @@ pub fn parse(
             });
         }
 
+        let mut node_has_policies = false;
         for ctx in doc
             .descendants()
             .filter(|n| n.is_element() && n.tag_name().name() == "security-context")
@@ -373,17 +388,13 @@ pub fn parse(
                 .and_then(|c| child_text(c, "destination-zone-name"))
                 .unwrap_or_else(|| "any".to_string());
 
-            let Some(policies_node) = ctx
-                .children()
-                .find(|n| n.is_element() && n.tag_name().name() == "policies")
-            else {
-                continue;
-            };
-
-            for pi in policies_node
-                .children()
+            // One `<policies>` may hold every rule of the zone pair, or each
+            // rule may have its own.
+            for pi in ctx
+                .descendants()
                 .filter(|n| n.is_element() && n.tag_name().name() == "policy-information")
             {
+                node_has_policies = true;
                 let policy = parse_policy_information(&pi, &from_zone, &to_zone)?;
                 let key = (
                     policy.from_zone.clone(),
@@ -394,6 +405,9 @@ pub fn parse(
                     all_policies.push(policy);
                 }
             }
+        }
+        if !node_has_policies && !says_no_policies(&doc) {
+            return Err(unread_reply(element_names(doc.root().descendants())));
         }
     }
 
@@ -433,10 +447,74 @@ pub fn parse(
     }))
 }
 
-/// Most reply element names quoted in a [`HitCounts`] problem.
+/// Most reply element names quoted in one message.
 const MAX_UNREAD_NAMES: usize = 20;
 
-/// Parse the (unconfirmed-shape) hit-count reply. Accepts both candidate
+fn capped_names(names: BTreeSet<String>) -> String {
+    let dropped = names.len().saturating_sub(MAX_UNREAD_NAMES);
+    let listed: Vec<_> = names.into_iter().take(MAX_UNREAD_NAMES).collect();
+    let more = if dropped > 0 {
+        format!(" and {dropped} more")
+    } else {
+        String::new()
+    };
+    format!("{}{more}", listed.join(", "))
+}
+
+/// Structure of a policy reply that holds no policies.
+const EMPTY_REPLY_STRUCTURE: &[&str] = &[
+    "rpc-reply",
+    "security-policies",
+    "security-policies-information",
+    "security-context",
+    "context-information",
+    "policies",
+];
+
+/// Values a policy reply may carry next to its policies.
+const EMPTY_REPLY_VALUES: &[&str] = &[
+    "logical-system-name",
+    "default-policy",
+    "default-policy-log-profile-id",
+    "pre-id-default-policy",
+    "default-http-mux-policy",
+    "source-zone-name",
+    "destination-zone-name",
+];
+
+/// Whether a reply without `<policy-information>` really says there are no
+/// policies: it has the policy container, and nothing else we cannot read.
+fn says_no_policies(doc: &roxmltree::Document<'_>) -> bool {
+    let has_container = doc.descendants().any(|n| {
+        matches!(
+            n.tag_name().name(),
+            "security-policies" | "security-policies-information"
+        )
+    });
+    has_container
+        && doc.descendants().all(|n| {
+            let name = n.tag_name().name();
+            if n.is_element() {
+                return EMPTY_REPLY_STRUCTURE.contains(&name) || EMPTY_REPLY_VALUES.contains(&name);
+            }
+            let is_value = n
+                .parent()
+                .is_some_and(|p| EMPTY_REPLY_VALUES.contains(&p.tag_name().name()));
+            !n.is_text() || is_value || n.text().is_none_or(|t| t.trim().is_empty())
+        })
+}
+
+/// Error for a policy reply that held no readable policy. Names elements only,
+/// never their text.
+fn unread_reply(elements: impl IntoIterator<Item = String>) -> SrxError {
+    SrxError::Parse(format!(
+        "no policies could be read from the get-firewall-policies reply, and it does not say \
+         there are none; reply elements: {}",
+        capped_names(elements.into_iter().collect())
+    ))
+}
+
+/// Parse the hit-count reply. Accepts both
 /// shapes from the module docs, wherever the entries sit in the reply.
 /// Per-node errors, and element names that kept a count from being read, land
 /// in [`HitCounts::problem`].
@@ -486,16 +564,9 @@ fn parse_hit_counts(reply_xml: &str) -> Result<HitCounts, SrxError> {
     }
 
     if !unread_names.is_empty() {
-        let dropped = unread_names.len().saturating_sub(MAX_UNREAD_NAMES);
-        let names: Vec<_> = unread_names.into_iter().take(MAX_UNREAD_NAMES).collect();
-        let more = if dropped > 0 {
-            format!(" and {dropped} more")
-        } else {
-            String::new()
-        };
         problems.push(format!(
-            "could not read a count from these reply elements: {}{more}",
-            names.join(", ")
+            "could not read a count from these reply elements: {}",
+            capped_names(unread_names)
         ));
     }
     let problem = (!problems.is_empty()).then(|| problems.join("; "));
@@ -582,6 +653,48 @@ const KNOWN_POLICY_INFORMATION_CHILDREN: &[&str] = &[
     "policy-action",
 ];
 
+/// Children of `<policy-information>` that are accepted only at the value that
+/// restricts nothing: `(field, elements inside it, text)`. This tool does not
+/// report them, so any other value is refused like an unknown child.
+const DEFAULT_ONLY_CHILDREN: &[(&str, &[&str], &str)] = &[
+    ("scope-policy-identifier", &[], "0"),
+    ("log-profile-id", &[], "0"),
+    ("multiple-source-zones", &[], ""),
+    ("multiple-destination-zones", &[], ""),
+    ("source-vrfs", &["source-vrf", "source-vrf-name"], "any"),
+    (
+        "destination-vrfs",
+        &["destination-vrf", "destination-vrf-name"],
+        "any",
+    ),
+    ("source-identities", &[], ""),
+    ("destination-identity-context", &[], ""),
+    (
+        "source-identities-feeds",
+        &["source-identity-feed", "feed-name"],
+        "any",
+    ),
+    (
+        "destination-identities-feeds",
+        &["destination-identity-feed", "feed-name"],
+        "any",
+    ),
+    ("source-tags", &["source-tag", "gbp-src-tag"], "0"),
+    ("destination-tags", &["destination-tag", "gbp-dst-tag"], "0"),
+    ("policy-application-services", &[], ""),
+];
+
+/// Whether `field` holds exactly the given elements and text.
+fn holds_exactly(field: &roxmltree::Node<'_, '_>, elements: &[&str], text: &str) -> bool {
+    let inside = field.descendants().skip(1);
+    let found_text: String = inside
+        .clone()
+        .filter(|n| n.is_text())
+        .filter_map(|n| n.text())
+        .collect();
+    element_names(inside).eq(elements.iter().copied()) && found_text.trim() == text
+}
+
 fn parse_policy_information(
     pi: &roxmltree::Node<'_, '_>,
     from_zone: &str,
@@ -589,6 +702,15 @@ fn parse_policy_information(
 ) -> Result<SecurityPolicy, SrxError> {
     for child in pi.children().filter(|n| n.is_element()) {
         let tag = child.tag_name().name();
+        if let Some((_, elements, text)) = DEFAULT_ONLY_CHILDREN.iter().find(|(f, ..)| *f == tag) {
+            if holds_exactly(&child, elements, text) {
+                continue;
+            }
+            return Err(SrxError::Parse(format!(
+                "<policy-information> child <{tag}> is not at its default value: refusing to \
+                 report this policy without it, because it would look broader than it is"
+            )));
+        }
         if !KNOWN_POLICY_INFORMATION_CHILDREN.contains(&tag) {
             return Err(SrxError::Parse(format!(
                 "unrecognised <policy-information> child <{tag}>: refusing to report this \
@@ -736,6 +858,160 @@ mod tests {
         assert_eq!(data.policies[0].sequence, 1);
         assert_eq!(data.policies[0].source_addresses, vec!["any".to_string()]);
         assert_eq!(data.policies[0].action, PolicyAction::Permit);
+    }
+
+    #[test]
+    fn every_rule_is_read_when_each_has_its_own_policies_container() {
+        // Made-up names; the structure is what Junos 25.4R1 sends: one
+        // `<policies>` per rule, not one per zone pair.
+        let resp = parse(&fixture("one_container_per_rule.xml"), None, 0, 500).expect("parse");
+        let data = resp.data.expect("data present");
+        let rules: Vec<_> = data
+            .policies
+            .iter()
+            .map(|p| (p.from_zone.as_str(), p.name.as_str(), p.sequence))
+            .collect();
+        assert_eq!(
+            rules,
+            [
+                ("red", "example-web", 1),
+                ("red", "example-dns", 2),
+                ("red", "example-deny", 3),
+                ("blue", "example-deny", 1),
+            ]
+        );
+        assert_eq!(data.total_count, 4);
+    }
+
+    /// `xml` with the content of its first `<field>` replaced.
+    fn with_content(xml: &str, field: &str, content: &str) -> String {
+        let open = xml.find(&format!("<{field}")).expect("field present");
+        let start = open + xml[open..].find('>').expect("tag closed") + 1;
+        let end = start + xml[start..].find(&format!("</{field}>")).expect("end tag");
+        format!("{}{content}{}", &xml[..start], &xml[end..])
+    }
+
+    #[test]
+    fn default_only_fields_are_refused_at_any_other_value() {
+        let xml = fixture("one_container_per_rule.xml");
+        for (field, content) in [
+            ("scope-policy-identifier", "7"),
+            ("log-profile-id", "7"),
+            (
+                "multiple-source-zones",
+                "<source-zone><source-zone-name>red</source-zone-name></source-zone>",
+            ),
+            (
+                "multiple-destination-zones",
+                "<destination-zone><destination-zone-name>red</destination-zone-name></destination-zone>",
+            ),
+            (
+                "source-vrfs",
+                "<source-vrf><source-vrf-name>example</source-vrf-name></source-vrf>",
+            ),
+            (
+                "destination-vrfs",
+                "<destination-vrf><destination-vrf-name>example</destination-vrf-name></destination-vrf>",
+            ),
+            ("source-identities", "example"),
+            (
+                "destination-identity-context",
+                "<destination-context><role-name>example</role-name></destination-context>",
+            ),
+            (
+                "source-identities-feeds",
+                "<source-identity-feed><feed-name>example</feed-name></source-identity-feed>",
+            ),
+            (
+                "destination-identities-feeds",
+                "<destination-identity-feed><feed-name>example</feed-name></destination-identity-feed>",
+            ),
+            (
+                "source-tags",
+                "<source-tag><gbp-src-tag>7</gbp-src-tag></source-tag>",
+            ),
+            (
+                "destination-tags",
+                "<destination-tag><gbp-dst-tag>7</gbp-dst-tag></destination-tag>",
+            ),
+            ("policy-application-services", "<idp/>"),
+        ] {
+            let err = parse(&with_content(&xml, field, content), None, 0, 500)
+                .expect_err(&format!("{field} must be refused at a non-default value"));
+            assert!(
+                err.to_string().contains(&format!("<{field}>")),
+                "{field}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn default_only_field_with_an_extra_element_is_refused() {
+        let xml = fixture("one_container_per_rule.xml");
+        for (field, value) in [
+            (
+                "source-vrfs",
+                "<source-vrf><source-vrf-name>any</source-vrf-name></source-vrf>",
+            ),
+            (
+                "source-tags",
+                "<source-tag><gbp-src-tag>0</gbp-src-tag></source-tag>",
+            ),
+        ] {
+            let altered = xml.replacen(value, &format!("{value}<example-except/>"), 1);
+            assert_ne!(altered, xml);
+            let err = parse(&altered, None, 0, 500).expect_err("must be refused");
+            assert!(err.to_string().contains(&format!("<{field}>")), "{err}");
+        }
+    }
+
+    #[test]
+    fn reply_that_was_not_understood_is_an_error_not_an_empty_list() {
+        let node = |body: &str| {
+            format!(
+                "<rpc-reply><multi-routing-engine-results>{body}</multi-routing-engine-results></rpc-reply>"
+            )
+        };
+        let replies = [
+            // Plain text instead of XML fields.
+            "<output>\nFrom zone: red, To zone: blue\n  Policy: example-web\n</output>".to_string(),
+            "<rpc-reply/>".to_string(),
+            "<security-policies>\nFrom zone: red, To zone: blue\n</security-policies>".to_string(),
+            // Renamed containers around, and in place of, the rules.
+            fixture("one_container_per_rule.xml").replace("security-context", "example-context"),
+            fixture("one_container_per_rule.xml").replace("policy-information", "example-rule"),
+            node(""),
+            // One readable node does not excuse an unreadable one.
+            node(
+                "<multi-routing-engine-item><re-name>node0</re-name><security-policies/>\
+                 </multi-routing-engine-item><multi-routing-engine-item><re-name>node1</re-name>\
+                 <output>Policy: example-web</output></multi-routing-engine-item>",
+            ),
+        ];
+        for reply in replies {
+            let result = parse(&reply, None, 0, 500);
+            assert!(
+                matches!(result, Err(SrxError::Parse(_))),
+                "{reply}\n{result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unread_reply_error_names_elements_but_not_their_text() {
+        let err = parse("<output>Policy: example-web</output>", None, 0, 500).expect_err("error");
+        assert!(err.to_string().contains("output"), "{err}");
+        assert!(!err.to_string().contains("example-web"), "{err}");
+    }
+
+    #[test]
+    fn device_without_policies_still_yields_an_empty_list() {
+        let xml = "<security-policies><default-policy>deny-all</default-policy>\
+                   <default-policy-log-profile-id>0</default-policy-log-profile-id>\
+                   <pre-id-default-policy>permit-all</pre-id-default-policy>\
+                   <default-http-mux-policy>permit-all</default-http-mux-policy></security-policies>";
+        let data = parse(xml, None, 0, 500).expect("parse").data.expect("data");
+        assert!(data.policies.is_empty());
     }
 
     #[test]
