@@ -7,7 +7,7 @@ TLS, bearer auth, the 32-tool default surface, a live device call, an A/B
 upgrade and a rollback all worked. PVE marks OCI support a technology preview.
 
 Placeholders: `<ctid>` (new CT ID), `<node>`, `<storage>` (a volume storage such
-as LVM-thin or ZFS), `<tag>` (for example `3.3.1`), `<host>` (the name clients
+as LVM-thin or ZFS), `<tag>` (for example `3.3.2`), `<host>` (the name clients
 use). Run `pct`, `pvesh` and `lxc-*` as root on the node that hosts the CT.
 
 ## 1. Requirements

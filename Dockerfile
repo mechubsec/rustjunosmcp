@@ -15,7 +15,7 @@ WORKDIR /src
 # rustez / rustnetconf are crates.io dependencies now (no sibling checkout),
 # so the build context is just the repo root and this Dockerfile is
 # self-contained:
-#   docker build -t rust-junosmcp:3.3.1 .
+#   docker build -t rust-junosmcp:3.3.2 .
 COPY . .
 RUN cargo build --release --bin rust-junosmcp
 

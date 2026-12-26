@@ -6,6 +6,30 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.3.2] - 2026-12-26
+
+Security release: upgrade now, and replace private keys that clients read through v3.0.0 to v3.3.1.
+
+### Security
+
+- Private keys in command output are masked again. v3.0.0 to v3.3.1 returned the body of every PEM
+  private key in CLI text. v0.27.3 up to v3.0.0 did so when the key opened inside a quoted value or
+  stood on a single line. **If a client read such text, treat the key as seen and replace it.**
+- One very long line that repeats a word such as `authentication-key` tens of thousands of times
+  no longer overflows the stack, which stopped the whole server.
+- A deeply nested XML reply no longer keeps the server busy for seconds.
+
+### Fixed
+
+- A commit whose outcome is learned later (confirmed, rolled back automatically, or resolved
+  offline) now gets its result in the evidence log. Before, its chain ended at the apply intent.
+
+### Changed
+
+- Dependency: mecmcp v0.41.0 -> v0.42.0.
+- **Downgrade:** going back to an older version is only possible while no change is waiting for
+  confirmation, because the older version cannot read that state file.
+
 ## [3.3.1] - 2026-12-25
 
 Patch release: `srx_list_policies` now reads the policy replies that Junos 25.4R1 sends,
