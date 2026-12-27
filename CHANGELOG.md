@@ -14,9 +14,13 @@ All notable user-facing changes are recorded here. Format loosely follows
   or login rule could look like an ordinary one. `unspecified` means the device did not name
   the condition, or this server could not read it. `other_action_flags` names action flags
   that no other field covers.
+- `srx_list_policies` reports the zones a global rule names, in new optional fields `source_zones`
+  and `destination_zones`. They are left out when the rule applies to any zone.
 
 ### Fixed
 
+- `srx_list_policies` no longer fails on a firewall with global rules, or with a rule that has a
+  description.
 - SRX tools no longer lose the rest of a device reply after a name such as `junos:HTTP`. The
   step that removes `junos:` attributes also removed that text and everything up to the next
   quoted value, so a policy with such a dynamic application could not be read.
