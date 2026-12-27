@@ -24,17 +24,22 @@
 //!
 //! # Global policies (MEC-53 §10 Q1)
 //!
-//! A live CLI-text capture against `vsrx-ci` (`show security policies`, no
-//! zone args) confirmed that Junos's own text display represents a global
-//! policy with `From zones: any` / `To zones: any` — i.e. the same
-//! `get-firewall-policies` call this tool makes, with no zone args, does
-//! surface global policies contextually as zone `"any"` rather than needing
-//! a second, distinct call. This was confirmed against the CLI-text mirror
-//! (`execute-junos-command`'s `| display xml` silently falls back to plain
-//! text for this RPC — a tool limitation, not a Junos one; see MEC-55's
-//! spec §11 for the same gap), **not** independently against the raw
-//! RPC-reply XML element names, so treat `from_zone`/`to_zone` `"any"`
-//! handling as corroborated, not byte-for-byte verified.
+//! **Live-confirmed** on a vSRX (Junos 26.2R1.7): the `get-firewall-policies`
+//! reply, with no zone args, includes the global policies. Their
+//! `<context-information>` holds `<global-context/>` instead of zones, so
+//! `from_zone`/`to_zone` are `"any"`, and each rule lists its own zones in
+//! `<multiple-source-zones>`/`<multiple-destination-zones>`. Only the value
+//! `any` was seen there; `source_zones`/`destination_zones` report any other
+//! zones from the published schema.
+//!
+//! # Conditions
+//!
+//! **Live-confirmed** on the same vSRX: `<policy-dynamic-applications>`, an
+//! empty `<policy-url-categories>` next to it, and a bare
+//! `<application-services/>` on a rule with services attached. A filled URL
+//! category, `<policy-scheduler>`, `<policy-firewall-authentication>` and
+//! `<policy-description>` come from the published schema and were not seen on a
+//! device.
 //!
 //! # Hit counts (MEC-53 §10 Q2)
 //!
@@ -79,6 +84,16 @@
 //! those names come from Juniper's published 25.4 schema and have not been seen
 //! filled in on a device. That schema gives most services a status text, and the
 //! CLI shows `disabled` for one that is off, so `disabled` is not listed.
+//!
+//! # Conditions
+//!
+//! A rule can also depend on dynamic applications, URL categories, a scheduler
+//! or a login. Each has its own field, so such a rule does not look like an
+//! ordinary one. The action flags a scheduler (`<scheduled/>`) or a login
+//! (`<firewall-authentication/>`); the names are in elements next to it. All
+//! these names come from Juniper's published 25.4 schema and have **not** been
+//! seen on a device yet. Whatever cannot be read shows as `unspecified`, and
+//! action flags no field covers are named in `other_action_flags`.
 //!
 //! ```xml
 //! <security-policies>
@@ -216,6 +231,12 @@ pub struct SecurityPolicy {
     pub to_zone: String,
     /// Policy name.
     pub name: String,
+    /// Source zones a global policy names. Left out when it applies to any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub source_zones: Vec<String>,
+    /// Destination zones a global policy names. Left out when it applies to any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub destination_zones: Vec<String>,
     /// Administrative state. `Disabled` policies never match traffic.
     pub state: PolicyState,
     /// Evaluation order within its zone-pair context.
@@ -232,6 +253,26 @@ pub struct SecurityPolicy {
     /// device's own names. `"unspecified"` when it does not name them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<String>,
+    /// Dynamic applications (AppID) and groups the rule matches on.
+    /// `"unspecified"` stands for an entry that could not be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dynamic_applications: Vec<String>,
+    /// URL categories the rule matches on. `"unspecified"` stands for an entry
+    /// that could not be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub url_categories: Vec<String>,
+    /// Scheduler that limits when the rule applies. `"unspecified"` when the
+    /// device does not name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scheduler: Option<String>,
+    /// Login the rule asks for, by the device's own type name.
+    /// `"unspecified"` when the device does not name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub firewall_authentication: Option<String>,
+    /// Action flags of the rule that no other field covers, by the device's own
+    /// names. They may change what the rule does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_action_flags: Vec<String>,
     /// Session logging configuration.
     pub log: PolicyLog,
     /// Hit count, when `include_hit_counts` was requested and the join
@@ -659,6 +700,7 @@ fn parse_name_list(
 /// negated match cannot be misread as a positive one (Percy H2, MEC-83).
 const KNOWN_POLICY_INFORMATION_CHILDREN: &[&str] = &[
     "policy-name",
+    "policy-description",
     "policy-state",
     "policy-identifier",
     "policy-sequence-number",
@@ -668,6 +710,26 @@ const KNOWN_POLICY_INFORMATION_CHILDREN: &[&str] = &[
     "policy-action",
     "policy-application-services",
     "policy-log",
+    "policy-dynamic-applications",
+    "policy-url-categories",
+    "policy-scheduler",
+    "policy-firewall-authentication",
+    "multiple-source-zones",
+    "multiple-destination-zones",
+];
+
+/// Children of `<policy-action>` that another field reports, or that do not
+/// change which traffic the rule matches or what happens to it. All others are
+/// named in `other_action_flags`.
+const KNOWN_ACTION_CHILDREN: &[&str] = &[
+    "action-type",
+    "application-services",
+    "count",
+    "firewall-authentication",
+    "log",
+    "policy-log",
+    "policy-tcp-options",
+    "scheduled",
 ];
 
 /// Children of `<policy-information>` that are accepted only at the value that
@@ -676,8 +738,6 @@ const KNOWN_POLICY_INFORMATION_CHILDREN: &[&str] = &[
 const DEFAULT_ONLY_CHILDREN: &[(&str, &[&str], &str)] = &[
     ("scope-policy-identifier", &[], "0"),
     ("log-profile-id", &[], "0"),
-    ("multiple-source-zones", &[], ""),
-    ("multiple-destination-zones", &[], ""),
     ("source-vrfs", &["source-vrf", "source-vrf-name"], "any"),
     (
         "destination-vrfs",
@@ -711,14 +771,47 @@ fn holds_exactly(field: &roxmltree::Node<'_, '_>, elements: &[&str], text: &str)
     element_names(inside).eq(elements.iter().copied()) && found_text.trim() == text
 }
 
-/// Reported when the device says services are attached but does not name them.
-const UNSPECIFIED_SERVICE: &str = "unspecified";
+/// Reported when the device says a rule has something but does not name it.
+const UNSPECIFIED: &str = "unspecified";
 
 fn child<'a, 'input>(
     node: &roxmltree::Node<'a, 'input>,
     tag_name: &str,
 ) -> Option<roxmltree::Node<'a, 'input>> {
     node.children().find(|n| n.tag_name().name() == tag_name)
+}
+
+/// Zones a global rule lists for itself; empty when it applies to any zone. A
+/// rule of a zone pair lists none. Anything else is refused, because the rule
+/// would look broader than it is.
+fn listed_zones(
+    pi: &roxmltree::Node<'_, '_>,
+    list_tag: &str,
+    zone_tag: &str,
+    name_tag: &str,
+    is_global: bool,
+) -> Result<Vec<String>, SrxError> {
+    let Some(list) = child(pi, list_tag) else {
+        return Ok(Vec::new());
+    };
+    let zones = parse_name_list(&list, zone_tag, name_tag);
+    let expected_elements = zones.iter().flat_map(|_| [zone_tag, name_tag]);
+    let has_loose_text = list
+        .children()
+        .any(|n| n.is_text() && !n.text().unwrap_or_default().trim().is_empty());
+    if has_loose_text
+        || !element_names(list.descendants().skip(1)).eq(expected_elements)
+        || (!is_global && !zones.is_empty())
+    {
+        return Err(SrxError::Parse(format!(
+            "<policy-information> child <{list_tag}> is not readable: refusing to report this \
+             policy without it, because it would look broader than it is"
+        )));
+    }
+    if zones == ["any"] {
+        return Ok(Vec::new());
+    }
+    Ok(zones)
 }
 
 /// Services attached to a rule. An unknown service is listed like any other;
@@ -742,9 +835,62 @@ fn attached_services(
         }
     }
     if unnamed || (flag.is_some() && services.is_empty()) {
-        services.insert(UNSPECIFIED_SERVICE.to_string());
+        services.insert(UNSPECIFIED.to_string());
     }
     services.into_iter().collect()
+}
+
+/// Names in a list of match conditions such as `<policy-dynamic-applications>`.
+/// Anything there that cannot be read adds `"unspecified"`, so the rule never
+/// looks unconditional.
+fn condition_names(
+    pi: &roxmltree::Node<'_, '_>,
+    list_tag: &str,
+    name_tags: &[&str],
+) -> Vec<String> {
+    let Some(list) = child(pi, list_tag) else {
+        return Vec::new();
+    };
+    let mut names = BTreeSet::new();
+    // An empty list is how a device says there is no such condition.
+    let mut unread = list
+        .children()
+        .any(|n| n.is_text() && !n.text().unwrap_or_default().trim().is_empty());
+    for entry in list.children().filter(|n| n.is_element()) {
+        let mut named = false;
+        for field in entry.children().filter(|n| n.is_element()) {
+            let tag = field.tag_name().name();
+            let text = field.text().unwrap_or_default().trim();
+            if name_tags.contains(&tag) && !text.is_empty() {
+                names.insert(text.to_string());
+                named = true;
+            } else if !tag.ends_with("-id") {
+                unread = true;
+            }
+        }
+        unread |= !named;
+    }
+    if unread {
+        names.insert(UNSPECIFIED.to_string());
+    }
+    names.into_iter().collect()
+}
+
+/// A condition the action only flags (`flag_tag`), with its name in
+/// `details_tag` next to the action. Either one is enough to report it.
+fn flagged_condition(
+    pi: &roxmltree::Node<'_, '_>,
+    action_node: &roxmltree::Node<'_, '_>,
+    flag_tag: &str,
+    details_tag: &str,
+    name_tag: &str,
+) -> Option<String> {
+    let details = child(pi, details_tag);
+    if details.is_none() && child(action_node, flag_tag).is_none() {
+        return None;
+    }
+    let name = details.and_then(|d| child_text(&d, name_tag));
+    Some(name.unwrap_or_else(|| UNSPECIFIED.to_string()))
 }
 
 /// Session logging of a rule. `<policy-log>` says when; a bare `<log/>` in the
@@ -800,6 +946,7 @@ fn parse_policy_information(
         }
     }
 
+    let is_global = from_zone == "any" && to_zone == "any";
     let name = child_text(pi, "policy-name")
         .ok_or_else(|| SrxError::schema_mismatch("get-firewall-policies", "policy-name"))?;
     let state = match child_text(pi, "policy-state").as_deref() {
@@ -863,6 +1010,20 @@ fn parse_policy_information(
         from_zone: from_zone.to_string(),
         to_zone: to_zone.to_string(),
         name,
+        source_zones: listed_zones(
+            pi,
+            "multiple-source-zones",
+            "source-zone",
+            "source-zone-name",
+            is_global,
+        )?,
+        destination_zones: listed_zones(
+            pi,
+            "multiple-destination-zones",
+            "destination-zone",
+            "destination-zone-name",
+            is_global,
+        )?,
         state,
         sequence,
         source_addresses,
@@ -870,6 +1031,31 @@ fn parse_policy_information(
         applications,
         action,
         services,
+        dynamic_applications: condition_names(
+            pi,
+            "policy-dynamic-applications",
+            &["dynamic-application-name", "dynamic-application-group-name"],
+        ),
+        url_categories: condition_names(pi, "policy-url-categories", &["url-category-name"]),
+        scheduler: flagged_condition(
+            pi,
+            &action_node,
+            "scheduled",
+            "policy-scheduler",
+            "attached-scheduler-name",
+        ),
+        firewall_authentication: flagged_condition(
+            pi,
+            &action_node,
+            "firewall-authentication",
+            "policy-firewall-authentication",
+            "authentication-type",
+        ),
+        other_action_flags: element_names(action_node.children())
+            .filter(|tag| !KNOWN_ACTION_CHILDREN.contains(&tag.as_str()))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
         log: session_logging(pi, &action_node),
         hit_count: None,
     })
@@ -951,6 +1137,7 @@ mod tests {
         for (field, content) in [
             ("scope-policy-identifier", "7"),
             ("log-profile-id", "7"),
+            // This fixture's rules belong to a zone pair, so they list no zones.
             (
                 "multiple-source-zones",
                 "<source-zone><source-zone-name>red</source-zone-name></source-zone>",
@@ -1088,6 +1275,155 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_applications_are_listed_in_every_schema_shape() {
+        let fields = "<policy-dynamic-applications>\
+            <policy-dynamic-application-name>\
+              <dynamic-application-name>junos:EXAMPLE-B</dynamic-application-name>\
+              <dynamic-application-id>7</dynamic-application-id>\
+            </policy-dynamic-application-name>\
+            <policy-dynamic-application>\
+              <dynamic-application-name>junos:EXAMPLE-A</dynamic-application-name>\
+            </policy-dynamic-application>\
+            <policy-dynamic-application-group>\
+              <dynamic-application-group-name>example-group</dynamic-application-group-name>\
+              <dynamic-application-group-id>8</dynamic-application-group-id>\
+            </policy-dynamic-application-group>\
+          </policy-dynamic-applications>";
+        for rule in first_and_last("", "", fields) {
+            assert_eq!(
+                rule.dynamic_applications,
+                ["example-group", "junos:EXAMPLE-A", "junos:EXAMPLE-B"]
+            );
+        }
+    }
+
+    #[test]
+    fn url_categories_are_listed_in_every_schema_shape() {
+        let fields = "<policy-url-categories>\
+            <policy-url-category-name>\
+              <url-category-name>example-b</url-category-name>\
+              <url-category-id>7</url-category-id>\
+            </policy-url-category-name>\
+            <policy-url-category>\
+              <url-category-name>example-a</url-category-name>\
+            </policy-url-category>\
+          </policy-url-categories>";
+        for rule in first_and_last("", "", fields) {
+            assert_eq!(rule.url_categories, ["example-a", "example-b"]);
+        }
+    }
+
+    #[test]
+    fn unreadable_condition_entry_is_marked_not_dropped() {
+        let entry = |inside: &str| {
+            format!(
+                "<policy-dynamic-applications>{inside}</policy-dynamic-applications>\
+                 <policy-url-categories>{inside}</policy-url-categories>"
+            )
+        };
+        for inside in [
+            "example text",
+            "<example-entry/>",
+            "<example-entry><dynamic-application-id>7</dynamic-application-id></example-entry>",
+            "<example-entry><dynamic-application-name/><url-category-name/></example-entry>",
+        ] {
+            let [rule, _] = first_and_last("", "", &entry(inside));
+            assert_eq!(rule.dynamic_applications, ["unspecified"], "{inside}");
+            assert_eq!(rule.url_categories, ["unspecified"], "{inside}");
+        }
+        // A readable name next to something unknown, such as an exclusion, or
+        // next to an entry that has only a number.
+        for (inside, after) in [
+            ("<example-except/>", ""),
+            (
+                "",
+                "<example-entry><dynamic-application-id>7</dynamic-application-id></example-entry>",
+            ),
+        ] {
+            let fields = format!(
+                "<policy-dynamic-applications><policy-dynamic-application>\
+                 <dynamic-application-name>junos:EXAMPLE</dynamic-application-name>{inside}\
+                 </policy-dynamic-application>{after}</policy-dynamic-applications>"
+            );
+            let [rule, _] = first_and_last("", "", &fields);
+            assert_eq!(rule.dynamic_applications, ["junos:EXAMPLE", "unspecified"]);
+        }
+    }
+
+    #[test]
+    fn schedule_and_login_are_reported() {
+        let details = "<policy-scheduler>\
+              <attached-scheduler-name>example-hours</attached-scheduler-name>\
+            </policy-scheduler>\
+            <policy-firewall-authentication>\
+              <authentication-type>pass-through</authentication-type>\
+              <access-profile-name>example-profile</access-profile-name>\
+            </policy-firewall-authentication>";
+        for flags in ["", "<scheduled/><firewall-authentication/>"] {
+            for rule in first_and_last(flags, "", details) {
+                assert_eq!(rule.scheduler.as_deref(), Some("example-hours"));
+                assert_eq!(
+                    rule.firewall_authentication.as_deref(),
+                    Some("pass-through")
+                );
+                assert!(rule.other_action_flags.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn schedule_or_login_without_details_is_unspecified() {
+        for (flags, fields) in [
+            ("<scheduled/>", ""),
+            ("", "<policy-scheduler></policy-scheduler>"),
+        ] {
+            let [rule, _] = first_and_last(flags, "", fields);
+            assert_eq!(rule.scheduler.as_deref(), Some("unspecified"));
+            assert_eq!(rule.firewall_authentication, None);
+        }
+        for (flags, fields) in [
+            ("<firewall-authentication/>", ""),
+            (
+                "",
+                "<policy-firewall-authentication></policy-firewall-authentication>",
+            ),
+        ] {
+            let [rule, _] = first_and_last(flags, "", fields);
+            assert_eq!(rule.firewall_authentication.as_deref(), Some("unspecified"));
+            assert_eq!(rule.scheduler, None);
+        }
+    }
+
+    #[test]
+    fn unknown_action_flags_are_named() {
+        let known = "<log/><count/><application-services/>\
+                     <policy-tcp-options><policy-tcp-options-syn-check>Yes\
+                     </policy-tcp-options-syn-check></policy-tcp-options>";
+        let unknown = "<uac-enabled/><example-flag>example-value</example-flag>";
+        for rule in first_and_last(&format!("{known}{unknown}"), "", "") {
+            assert_eq!(rule.other_action_flags, ["example-flag", "uac-enabled"]);
+        }
+        for rule in first_and_last(known, "", "") {
+            assert!(rule.other_action_flags.is_empty());
+        }
+    }
+
+    #[test]
+    fn rule_without_conditions_leaves_the_new_fields_out() {
+        let [rule, _] = first_and_last("", "", "");
+        let json = serde_json::to_value(&rule).expect("serialize");
+        for field in [
+            "dynamic_applications",
+            "url_categories",
+            "scheduler",
+            "firewall_authentication",
+            "other_action_flags",
+        ] {
+            assert!(json.get(field).is_none(), "{field}");
+        }
+    }
+
+    #[test]
     fn default_only_field_with_an_extra_element_is_refused() {
         let xml = fixture("one_container_per_rule.xml");
         for (field, value) in [
@@ -1154,6 +1490,100 @@ mod tests {
                    <default-http-mux-policy>permit-all</default-http-mux-policy></security-policies>";
         let data = parse(xml, None, 0, 500).expect("parse").data.expect("data");
         assert!(data.policies.is_empty());
+    }
+
+    /// The real-shaped fixture as global rules: the context has no zones, and
+    /// each rule lists its own.
+    fn global_rules(source_zones: &[&str], destination_zones: &[&str]) -> Vec<SecurityPolicy> {
+        let list = |tag: &str, zones: &[&str]| {
+            let entry = |zone| format!("<{tag}><{tag}-name>{zone}</{tag}-name></{tag}>");
+            zones.iter().map(entry).collect::<String>()
+        };
+        let mut xml = fixture("one_container_per_rule.xml")
+            .replace(
+                "</multiple-source-zones>",
+                &format!(
+                    "{}</multiple-source-zones>",
+                    list("source-zone", source_zones)
+                ),
+            )
+            .replace(
+                "</multiple-destination-zones>",
+                &format!(
+                    "{}</multiple-destination-zones>",
+                    list("destination-zone", destination_zones)
+                ),
+            );
+        // Keep one context: rule names are unique within the global rules.
+        let second = xml.rfind("<security-context>").expect("second context");
+        let end = xml.rfind("</security-context>").expect("end") + "</security-context>".len();
+        xml.replace_range(second..end, "");
+        let xml = with_content(&xml, "context-information", "<global-context/>");
+        let resp = parse(&xml, None, 0, 500).expect("the list must not fail");
+        resp.data.expect("data present").policies
+    }
+
+    #[test]
+    fn global_rules_for_any_zone_are_listed() {
+        let rules = global_rules(&["any"], &["any"]);
+        assert_eq!(rules.len(), 3);
+        for rule in rules {
+            assert_eq!((&*rule.from_zone, &*rule.to_zone), ("any", "any"));
+            assert!(rule.source_zones.is_empty() && rule.destination_zones.is_empty());
+        }
+    }
+
+    #[test]
+    fn global_rules_keep_the_zones_they_name() {
+        for rule in global_rules(&["red", "green"], &["blue"]) {
+            assert_eq!((&*rule.from_zone, &*rule.to_zone), ("any", "any"));
+            assert_eq!(rule.source_zones, ["red", "green"]);
+            assert_eq!(rule.destination_zones, ["blue"]);
+        }
+        let [zone_pair_rule, _] = first_and_last("", "", "");
+        let json = serde_json::to_value(&zone_pair_rule).expect("serialize");
+        assert!(json.get("source_zones").is_none() && json.get("destination_zones").is_none());
+    }
+
+    #[test]
+    fn unreadable_zones_of_a_global_rule_are_refused() {
+        let xml = with_content(
+            &fixture("one_container_per_rule.xml"),
+            "context-information",
+            "<global-context/>",
+        );
+        for content in [
+            "red",
+            "<source-zone/>",
+            "<example-except/>",
+            "<source-zone><source-zone-name>red</source-zone-name><example-except/></source-zone>",
+        ] {
+            let altered = with_content(&xml, "multiple-source-zones", content);
+            let err = parse(&altered, None, 0, 500).expect_err("must be refused");
+            assert!(
+                err.to_string().contains("<multiple-source-zones>"),
+                "{content}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn empty_condition_lists_are_no_condition() {
+        // Devices send an empty list for a rule without URL categories.
+        let empty = "<policy-dynamic-applications>\n</policy-dynamic-applications>\
+                     <policy-url-categories>\n</policy-url-categories>";
+        for rule in first_and_last("", "", empty) {
+            assert!(rule.dynamic_applications.is_empty());
+            assert!(rule.url_categories.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_description_does_not_fail_the_list() {
+        let [plain, _] = first_and_last("", "", "");
+        let description = "<policy-description>example text</policy-description>";
+        let [described, _] = first_and_last("", "", description);
+        assert_eq!(described, plain);
     }
 
     #[test]
