@@ -80,6 +80,16 @@
 //! filled in on a device. That schema gives most services a status text, and the
 //! CLI shows `disabled` for one that is off, so `disabled` is not listed.
 //!
+//! # Conditions
+//!
+//! A rule can also depend on dynamic applications, URL categories, a scheduler
+//! or a login. Each has its own field, so such a rule does not look like an
+//! ordinary one. The action flags a scheduler (`<scheduled/>`) or a login
+//! (`<firewall-authentication/>`); the names are in elements next to it. All
+//! these names come from Juniper's published 25.4 schema and have **not** been
+//! seen on a device yet. Whatever cannot be read shows as `unspecified`, and
+//! action flags no field covers are named in `other_action_flags`.
+//!
 //! ```xml
 //! <security-policies>
 //!   <security-context>
@@ -232,6 +242,26 @@ pub struct SecurityPolicy {
     /// device's own names. `"unspecified"` when it does not name them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<String>,
+    /// Dynamic applications (AppID) and groups the rule matches on.
+    /// `"unspecified"` stands for an entry that could not be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dynamic_applications: Vec<String>,
+    /// URL categories the rule matches on. `"unspecified"` stands for an entry
+    /// that could not be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub url_categories: Vec<String>,
+    /// Scheduler that limits when the rule applies. `"unspecified"` when the
+    /// device does not name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scheduler: Option<String>,
+    /// Login the rule asks for, by the device's own type name.
+    /// `"unspecified"` when the device does not name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub firewall_authentication: Option<String>,
+    /// Action flags of the rule that no other field covers, by the device's own
+    /// names. They may change what the rule does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_action_flags: Vec<String>,
     /// Session logging configuration.
     pub log: PolicyLog,
     /// Hit count, when `include_hit_counts` was requested and the join
@@ -668,6 +698,24 @@ const KNOWN_POLICY_INFORMATION_CHILDREN: &[&str] = &[
     "policy-action",
     "policy-application-services",
     "policy-log",
+    "policy-dynamic-applications",
+    "policy-url-categories",
+    "policy-scheduler",
+    "policy-firewall-authentication",
+];
+
+/// Children of `<policy-action>` that another field reports, or that do not
+/// change which traffic the rule matches or what happens to it. All others are
+/// named in `other_action_flags`.
+const KNOWN_ACTION_CHILDREN: &[&str] = &[
+    "action-type",
+    "application-services",
+    "count",
+    "firewall-authentication",
+    "log",
+    "policy-log",
+    "policy-tcp-options",
+    "scheduled",
 ];
 
 /// Children of `<policy-information>` that are accepted only at the value that
@@ -711,8 +759,8 @@ fn holds_exactly(field: &roxmltree::Node<'_, '_>, elements: &[&str], text: &str)
     element_names(inside).eq(elements.iter().copied()) && found_text.trim() == text
 }
 
-/// Reported when the device says services are attached but does not name them.
-const UNSPECIFIED_SERVICE: &str = "unspecified";
+/// Reported when the device says a rule has something but does not name it.
+const UNSPECIFIED: &str = "unspecified";
 
 fn child<'a, 'input>(
     node: &roxmltree::Node<'a, 'input>,
@@ -742,9 +790,59 @@ fn attached_services(
         }
     }
     if unnamed || (flag.is_some() && services.is_empty()) {
-        services.insert(UNSPECIFIED_SERVICE.to_string());
+        services.insert(UNSPECIFIED.to_string());
     }
     services.into_iter().collect()
+}
+
+/// Names in a list of match conditions such as `<policy-dynamic-applications>`.
+/// Anything there that cannot be read adds `"unspecified"`, so the rule never
+/// looks unconditional.
+fn condition_names(
+    pi: &roxmltree::Node<'_, '_>,
+    list_tag: &str,
+    name_tags: &[&str],
+) -> Vec<String> {
+    let Some(list) = child(pi, list_tag) else {
+        return Vec::new();
+    };
+    let mut names = BTreeSet::new();
+    let mut unread = false;
+    for entry in list.children().filter(|n| n.is_element()) {
+        let mut named = false;
+        for field in entry.children().filter(|n| n.is_element()) {
+            let tag = field.tag_name().name();
+            let text = field.text().unwrap_or_default().trim();
+            if name_tags.contains(&tag) && !text.is_empty() {
+                names.insert(text.to_string());
+                named = true;
+            } else if !tag.ends_with("-id") {
+                unread = true;
+            }
+        }
+        unread |= !named;
+    }
+    if unread || names.is_empty() {
+        names.insert(UNSPECIFIED.to_string());
+    }
+    names.into_iter().collect()
+}
+
+/// A condition the action only flags (`flag_tag`), with its name in
+/// `details_tag` next to the action. Either one is enough to report it.
+fn flagged_condition(
+    pi: &roxmltree::Node<'_, '_>,
+    action_node: &roxmltree::Node<'_, '_>,
+    flag_tag: &str,
+    details_tag: &str,
+    name_tag: &str,
+) -> Option<String> {
+    let details = child(pi, details_tag);
+    if details.is_none() && child(action_node, flag_tag).is_none() {
+        return None;
+    }
+    let name = details.and_then(|d| child_text(&d, name_tag));
+    Some(name.unwrap_or_else(|| UNSPECIFIED.to_string()))
 }
 
 /// Session logging of a rule. `<policy-log>` says when; a bare `<log/>` in the
@@ -870,6 +968,31 @@ fn parse_policy_information(
         applications,
         action,
         services,
+        dynamic_applications: condition_names(
+            pi,
+            "policy-dynamic-applications",
+            &["dynamic-application-name", "dynamic-application-group-name"],
+        ),
+        url_categories: condition_names(pi, "policy-url-categories", &["url-category-name"]),
+        scheduler: flagged_condition(
+            pi,
+            &action_node,
+            "scheduled",
+            "policy-scheduler",
+            "attached-scheduler-name",
+        ),
+        firewall_authentication: flagged_condition(
+            pi,
+            &action_node,
+            "firewall-authentication",
+            "policy-firewall-authentication",
+            "authentication-type",
+        ),
+        other_action_flags: element_names(action_node.children())
+            .filter(|tag| !KNOWN_ACTION_CHILDREN.contains(&tag.as_str()))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
         log: session_logging(pi, &action_node),
         hit_count: None,
     })
@@ -1085,6 +1208,156 @@ mod tests {
     fn unnamed_text_in_services_counts_as_a_service() {
         let [permit, _] = first_and_last("", "example text", "");
         assert_eq!(permit.action, permit_with(&["unspecified"]));
+    }
+
+    #[test]
+    fn dynamic_applications_are_listed_in_every_schema_shape() {
+        let fields = "<policy-dynamic-applications>\
+            <policy-dynamic-application-name>\
+              <dynamic-application-name>junos:EXAMPLE-B</dynamic-application-name>\
+              <dynamic-application-id>7</dynamic-application-id>\
+            </policy-dynamic-application-name>\
+            <policy-dynamic-application>\
+              <dynamic-application-name>junos:EXAMPLE-A</dynamic-application-name>\
+            </policy-dynamic-application>\
+            <policy-dynamic-application-group>\
+              <dynamic-application-group-name>example-group</dynamic-application-group-name>\
+              <dynamic-application-group-id>8</dynamic-application-group-id>\
+            </policy-dynamic-application-group>\
+          </policy-dynamic-applications>";
+        for rule in first_and_last("", "", fields) {
+            assert_eq!(
+                rule.dynamic_applications,
+                ["example-group", "junos:EXAMPLE-A", "junos:EXAMPLE-B"]
+            );
+        }
+    }
+
+    #[test]
+    fn url_categories_are_listed_in_every_schema_shape() {
+        let fields = "<policy-url-categories>\
+            <policy-url-category-name>\
+              <url-category-name>example-b</url-category-name>\
+              <url-category-id>7</url-category-id>\
+            </policy-url-category-name>\
+            <policy-url-category>\
+              <url-category-name>example-a</url-category-name>\
+            </policy-url-category>\
+          </policy-url-categories>";
+        for rule in first_and_last("", "", fields) {
+            assert_eq!(rule.url_categories, ["example-a", "example-b"]);
+        }
+    }
+
+    #[test]
+    fn unreadable_condition_entry_is_marked_not_dropped() {
+        let entry = |inside: &str| {
+            format!(
+                "<policy-dynamic-applications>{inside}</policy-dynamic-applications>\
+                 <policy-url-categories>{inside}</policy-url-categories>"
+            )
+        };
+        for inside in [
+            "",
+            "example text",
+            "<example-entry/>",
+            "<example-entry><dynamic-application-id>7</dynamic-application-id></example-entry>",
+            "<example-entry><dynamic-application-name/><url-category-name/></example-entry>",
+        ] {
+            let [rule, _] = first_and_last("", "", &entry(inside));
+            assert_eq!(rule.dynamic_applications, ["unspecified"], "{inside}");
+            assert_eq!(rule.url_categories, ["unspecified"], "{inside}");
+        }
+        // A readable name next to something unknown, such as an exclusion, or
+        // next to an entry that has only a number.
+        for (inside, after) in [
+            ("<example-except/>", ""),
+            (
+                "",
+                "<example-entry><dynamic-application-id>7</dynamic-application-id></example-entry>",
+            ),
+        ] {
+            let fields = format!(
+                "<policy-dynamic-applications><policy-dynamic-application>\
+                 <dynamic-application-name>junos:EXAMPLE</dynamic-application-name>{inside}\
+                 </policy-dynamic-application>{after}</policy-dynamic-applications>"
+            );
+            let [rule, _] = first_and_last("", "", &fields);
+            assert_eq!(rule.dynamic_applications, ["junos:EXAMPLE", "unspecified"]);
+        }
+    }
+
+    #[test]
+    fn schedule_and_login_are_reported() {
+        let details = "<policy-scheduler>\
+              <attached-scheduler-name>example-hours</attached-scheduler-name>\
+            </policy-scheduler>\
+            <policy-firewall-authentication>\
+              <authentication-type>pass-through</authentication-type>\
+              <access-profile-name>example-profile</access-profile-name>\
+            </policy-firewall-authentication>";
+        for flags in ["", "<scheduled/><firewall-authentication/>"] {
+            for rule in first_and_last(flags, "", details) {
+                assert_eq!(rule.scheduler.as_deref(), Some("example-hours"));
+                assert_eq!(
+                    rule.firewall_authentication.as_deref(),
+                    Some("pass-through")
+                );
+                assert!(rule.other_action_flags.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn schedule_or_login_without_details_is_unspecified() {
+        for (flags, fields) in [
+            ("<scheduled/>", ""),
+            ("", "<policy-scheduler></policy-scheduler>"),
+        ] {
+            let [rule, _] = first_and_last(flags, "", fields);
+            assert_eq!(rule.scheduler.as_deref(), Some("unspecified"));
+            assert_eq!(rule.firewall_authentication, None);
+        }
+        for (flags, fields) in [
+            ("<firewall-authentication/>", ""),
+            (
+                "",
+                "<policy-firewall-authentication></policy-firewall-authentication>",
+            ),
+        ] {
+            let [rule, _] = first_and_last(flags, "", fields);
+            assert_eq!(rule.firewall_authentication.as_deref(), Some("unspecified"));
+            assert_eq!(rule.scheduler, None);
+        }
+    }
+
+    #[test]
+    fn unknown_action_flags_are_named() {
+        let known = "<log/><count/><application-services/>\
+                     <policy-tcp-options><policy-tcp-options-syn-check>Yes\
+                     </policy-tcp-options-syn-check></policy-tcp-options>";
+        let unknown = "<uac-enabled/><example-flag>example-value</example-flag>";
+        for rule in first_and_last(&format!("{known}{unknown}"), "", "") {
+            assert_eq!(rule.other_action_flags, ["example-flag", "uac-enabled"]);
+        }
+        for rule in first_and_last(known, "", "") {
+            assert!(rule.other_action_flags.is_empty());
+        }
+    }
+
+    #[test]
+    fn rule_without_conditions_leaves_the_new_fields_out() {
+        let [rule, _] = first_and_last("", "", "");
+        let json = serde_json::to_value(&rule).expect("serialize");
+        for field in [
+            "dynamic_applications",
+            "url_categories",
+            "scheduler",
+            "firewall_authentication",
+            "other_action_flags",
+        ] {
+            assert!(json.get(field).is_none(), "{field}");
+        }
     }
 
     #[test]

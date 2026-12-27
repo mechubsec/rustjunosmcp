@@ -6,6 +6,15 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+
+- `srx_list_policies` reports what else a rule depends on, in new optional fields:
+  `dynamic_applications`, `url_categories`, `scheduler` and `firewall_authentication`. Before,
+  one rule with a dynamic application or URL category failed the whole call, and a scheduled
+  or login rule could look like an ordinary one. `unspecified` means the device did not name
+  the condition, or this server could not read it. `other_action_flags` names action flags
+  that no other field covers.
+
 ### Fixed
 
 - SRX tools no longer lose the rest of a device reply after a name such as `junos:HTTP`. The
