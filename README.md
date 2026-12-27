@@ -1,14 +1,15 @@
+<p align="center"><img src="docs/assets/mechub-mark.svg" width="64" alt="mechub mark"></p>
+
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mechub-mark.svg">
-    <img src="docs/assets/mechub-mark-light.svg" width="72" alt="mechub mark">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/core-axiom.svg">
+    <img src="docs/assets/core-axiom-light.svg" width="604" alt="Core axiom: Deterministic decides. The model explains. A human approves.">
   </picture>
 </p>
 
-<h1 align="center">rust-junosmcp</h1>
+<h1 align="center">rustjunosmcp</h1>
 
-<p align="center"><strong>One MCP server for Juniper Junos and SRX devices, in Rust</strong><br>
-<em>a mechub project — sovereign network-security automation</em></p>
+<p align="center">a mechub project — one MCP server for Juniper Junos and SRX devices, in Rust</p>
 
 > **Unofficial / community project.** This repository is an independent, community-driven project. It is not affiliated with, endorsed by, sponsored by, or supported by Hewlett Packard Enterprise or Juniper Networks. "HPE", "Juniper", "SRX", "JUNOS", "Security Director" and "Juniper Mist" are trademarks of their respective owners and are used here only to describe what this software interoperates with. Please direct support and licensing questions about those products to the respective vendors.
 
@@ -393,10 +394,7 @@ Licensed under [MIT](LICENSE).
 ---
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mechub-mark.svg">
-    <img src="docs/assets/mechub-mark-light.svg" width="28" alt="">
-  </picture><br>
-  <sub><code>a mechub project</code> · deterministic decides · the model explains · a human approves<br>
+  <img src="docs/assets/mechub-mark.svg" width="28" alt=""><br>
+  <sub><code>a mechub project</code><br>
   <a href="https://github.com/mechubsec">github.com/mechubsec</a></sub>
 </p>
