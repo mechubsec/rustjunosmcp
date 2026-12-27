@@ -6,6 +6,12 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- SRX tools no longer lose the rest of a device reply after a name such as `junos:HTTP`. The
+  step that removes `junos:` attributes also removed that text and everything up to the next
+  quoted value, so a policy with such a dynamic application could not be read.
+
 ## [3.3.2] - 2026-12-26
 
 Security release: upgrade now, and replace private keys that clients read through v3.0.0 to v3.3.1.

@@ -329,16 +329,28 @@ fn find_next_tag_start(s: &str) -> Option<usize> {
     None
 }
 
-/// Strip every `junos:attr="value"` occurrence with leading whitespace.
+/// Strip every `junos:attr="value"` attribute and the spaces after it. The same
+/// letters elsewhere stay: Junos has names such as `junos:HTTP`.
 fn simple_strip_junos(xml: &str) -> String {
+    const PREFIX: &str = "junos:";
     let mut out = String::with_capacity(xml.len());
     let mut rest = xml;
-    while let Some(pos) = rest.find("junos:") {
-        out.push_str(&rest[..pos]);
+    let mut in_tag = false;
+    while let Some(pos) = rest.find(PREFIX) {
+        let before = &rest[..pos];
+        if let Some(bracket) = before.rfind(['<', '>']) {
+            // A tag, not a bare `<` in text.
+            in_tag = before[bracket..].starts_with('<')
+                && before[bracket + 1..].starts_with(|c: char| c.is_ascii_alphanumeric());
+        }
+        out.push_str(before);
         rest = &rest[pos..];
-        let attr_end = find_attr_end(rest);
-        rest = &rest[attr_end..];
-        rest = rest.trim_start_matches(' ');
+        if in_tag && out.ends_with(char::is_whitespace) {
+            rest = rest[find_attr_end(rest)..].trim_start_matches(' ');
+        } else {
+            out.push_str(PREFIX);
+            rest = &rest[PREFIX.len()..];
+        }
     }
     out.push_str(rest);
     out
@@ -379,6 +391,29 @@ fn find_attr_end(s: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn junos_names_in_text_survive_attribute_stripping() {
+        for (reply, expected) in [
+            // Text only, then text next to attributes that must still go.
+            ("<a><b>junos:HTTP</b></a>", "<a><b>junos:HTTP</b></a>"),
+            (
+                "<a junos:style=\"brief\" junos:seconds='1'><b>junos:HTTP</b><b>x junos:web</b>\
+                 <c junos:style=\"brief\"/></a>",
+                "<a ><b>junos:HTTP</b><b>x junos:web</b><c /></a>",
+            ),
+            // Inside another attribute's value.
+            (
+                "<a b=\"junos:junos:HTTP\">c</a>",
+                "<a b=\"junos:junos:HTTP\">c</a>",
+            ),
+            // After a `<` that rustnetconf unescaped in text.
+            ("<a>b < junos:HTTP</a>", "<a>b &lt; junos:HTTP</a>"),
+        ] {
+            assert_eq!(sanitize_rustez_xml(reply), expected);
+            assert!(roxmltree::Document::parse(expected).is_ok(), "{expected}");
+        }
+    }
 
     #[test]
     fn rpc_error_parts_reads_not_configured() {
