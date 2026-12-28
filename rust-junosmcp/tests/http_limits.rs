@@ -144,3 +144,109 @@ fn per_token_rate_limit_returns_stable_429() {
         serde_json::json!({"error": "rate_limited", "limit": "token_rate"})
     );
 }
+
+/// Sends two calls at once to a device that never answers, with a limit of one
+/// per router, and returns the second answer. `None`: it was not refused.
+fn second_call_to_a_busy_device(
+    tool: &str,
+    arguments: serde_json::Value,
+) -> Option<common::PostResult> {
+    let silent_device = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let device_port = silent_device.local_addr().unwrap().port();
+    // Commands are refused by default, which would end the first call at once.
+    let inv = write_inv(
+        &serde_json::json!({
+            "_blocklist_defaults": {"mode": "allowlist", "allow": ["show version"]},
+            "r1": {"ip": "127.0.0.1", "port": device_port, "username": "u",
+                   "auth": {"type": "password", "password": "x"}}
+        })
+        .to_string(),
+    );
+    let tokens = write_tokens(r#"{"version":1,"tokens":[]}"#);
+    let alice = TokenStoreFile::add(
+        tokens.path(),
+        "alice",
+        ScopeSet::Wildcard,
+        ScopeSet::Wildcard,
+        &KnownNames {
+            devices: None,
+            tools: rust_junosmcp_auth::KNOWN_TOOLS,
+        },
+    )
+    .unwrap();
+    let server = spawn_with_auth_args(
+        inv.path(),
+        tokens.path(),
+        &["--max-inflight-requests-per-router", "1"],
+    );
+    let session = initialize(server.port, alice.expose_secret());
+    let call = serde_json::json!({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": tool, "arguments": arguments}
+    });
+    let post = || {
+        http_post(
+            server.port,
+            Some(alice.expose_secret()),
+            Some(&session),
+            call.clone(),
+        )
+    };
+
+    let (answer_sender, answers) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let first = scope.spawn(post);
+        silent_device.set_nonblocking(true).unwrap();
+        let held_connection = loop {
+            if let Ok((connection, _)) = silent_device.accept() {
+                break connection;
+            }
+            if first.is_finished() {
+                panic!(
+                    "no connection to the device: {}",
+                    first.join().unwrap().body
+                );
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        scope.spawn(move || {
+            let _ = answer_sender.send(post());
+        });
+        let second = answers
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .ok();
+        // Hang up, so that every call still waiting for the device ends.
+        drop((held_connection, silent_device));
+        second
+    })
+}
+
+/// Each argument that names a target counts toward the per-router limit (#801).
+#[test]
+fn per_router_limit_counts_calls_that_name_a_device() {
+    for (argument, tool, arguments) in [
+        (
+            "device",
+            "execute_junos_command",
+            serde_json::json!({"device": "r1", "command": "show version"}),
+        ),
+        (
+            "router",
+            "execute_junos_command",
+            serde_json::json!({"router": "r1", "command": "show version"}),
+        ),
+        (
+            "devices",
+            "execute_junos_command_batch",
+            serde_json::json!({"devices": ["r1"], "commands": ["show version"]}),
+        ),
+    ] {
+        let second = second_call_to_a_busy_device(tool, arguments)
+            .unwrap_or_else(|| panic!("`{argument}` did not count toward the limit"));
+        assert_eq!(second.code, 503, "`{argument}`: {}", second.body);
+        assert_eq!(
+            second.body,
+            serde_json::json!({"error": "overloaded", "limit": "target_concurrency"})
+        );
+    }
+}

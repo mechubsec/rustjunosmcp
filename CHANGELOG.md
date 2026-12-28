@@ -19,6 +19,8 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ### Fixed
 
+- `--max-inflight-requests-per-router` now counts calls that name their target with `device` or
+  `devices`. It counted only the legacy `router` names, so most calls ignored it. (#801)
 - `srx_list_policies` no longer fails on a firewall with global rules, or with a rule that has a
   description.
 - SRX tools no longer lose the rest of a device reply after a name such as `junos:HTTP`. The
