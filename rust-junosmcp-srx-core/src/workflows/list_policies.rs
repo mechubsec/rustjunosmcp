@@ -57,7 +57,8 @@
 //! Two reply shapes are accepted: `<policy-hit-count-entry>` with
 //! `policy-hit-count-*` fields, **live-confirmed** on an SRX1600 (Junos
 //! 25.4R1), and `<policy-hit-count>` inside a `<security-context>`, never seen
-//! on a device.
+//! on a device. For a global rule, both zones of the entry are `junos-global`,
+//! **live-confirmed** on a vSRX (Junos 26.2R1.7).
 //!
 //! # Reply shape
 //!
@@ -653,7 +654,12 @@ fn parse_hit_count_entry(entry: &roxmltree::Node<'_, '_>) -> Option<(PolicyKey, 
         .or_else(|| child_text(entry, "hit-count"))?
         .parse()
         .ok()?;
-    Some(((from_zone, to_zone, name), count))
+    // The policy list has "any" as the zones of a global rule.
+    let listed = |zone: String| match zone.as_str() {
+        "junos-global" => "any".to_string(),
+        _ => zone,
+    };
+    Some(((listed(from_zone), listed(to_zone), name), count))
 }
 
 fn security_context<'a, 'input>(
@@ -1761,6 +1767,37 @@ mod tests {
         let data = joined(&fixture("hit_counts_catalog_names.xml"));
         assert_eq!(data.policies[0].hit_count, Some(11));
         assert_eq!(data.policies[1].hit_count, Some(0));
+        assert_eq!(data.hit_count_warning, None);
+    }
+
+    #[test]
+    fn global_rule_gets_its_own_hit_count() {
+        // Made-up sample: the same rule name also counts hits in a zone pair.
+        let entry = |zones: [&str; 2], count: u32| {
+            format!(
+                "<policy-hit-count-entry>\
+                 <policy-hit-count-policy-name>global-permit-all</policy-hit-count-policy-name>\
+                 <policy-hit-count-from-zone>{}</policy-hit-count-from-zone>\
+                 <policy-hit-count-to-zone>{}</policy-hit-count-to-zone>\
+                 <policy-hit-count-count>{count}</policy-hit-count-count>\
+                 </policy-hit-count-entry>",
+                zones[0], zones[1]
+            )
+        };
+        let hit_count_xml = format!(
+            "<policy-hit-count>{}{}</policy-hit-count>",
+            entry(["junos-global", "junos-global"], 7),
+            entry(["red", "blue"], 99),
+        );
+        let hc = parse_hit_counts(&hit_count_xml).expect("parse_hit_counts should not error");
+        let rules = with_content(
+            &fixture("global_policy.xml"),
+            "context-information",
+            "<global-context/>",
+        );
+        let resp = parse(&rules, Some(&hc), 0, 500).expect("parse should not error");
+        let data = resp.data.expect("data present");
+        assert_eq!(data.policies[0].hit_count, Some(7));
         assert_eq!(data.hit_count_warning, None);
     }
 

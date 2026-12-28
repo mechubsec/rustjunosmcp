@@ -23,6 +23,8 @@ All notable user-facing changes are recorded here. Format loosely follows
   `devices`. It counted only the legacy `router` names, so most calls ignored it. (#801)
 - `srx_list_policies` no longer fails on a firewall with global rules, or with a rule that has a
   description.
+- `srx_list_policies` reports the hit counts of global rules, not "unknown". The device names
+  their zones `junos-global` in the hit-count reply only.
 - SRX tools no longer lose the rest of a device reply after a name such as `junos:HTTP`. The
   step that removes `junos:` attributes also removed that text and everything up to the next
   quoted value, so a policy with such a dynamic application could not be read.
