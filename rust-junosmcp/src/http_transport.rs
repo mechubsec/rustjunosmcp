@@ -96,6 +96,7 @@ pub fn build_oauth_resource_with_keys(
     )))
 }
 
+/// Every argument that names a target: the scope check and the per-router limit share this list.
 const DEVICE_SELECTOR_KEYS: &[&str] = &[
     "device",
     "device_name",
@@ -280,7 +281,7 @@ pub fn build_http_router(
         "junosmcp",
         "junos",
         "rust-junosmcp",
-        ["router", "router_name", "routers", "router_names"],
+        DEVICE_SELECTOR_KEYS.iter().copied(),
     );
 
     let config = if let Some(store_file) = token_store {

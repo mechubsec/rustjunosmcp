@@ -58,7 +58,7 @@ Fixed values:
 
 - server: junos (for the unified Junos/SRX process)
 - limit: request_body, token_rate, global_concurrency, token_concurrency,
-  router_concurrency, session_cap, or token_session_cap
+  target_concurrency, session_cap, or token_session_cap
 - event: request_rejected or session_registration_rejected
 - result: ok, error, denied, or unsettled
 - reason: idle or lifetime

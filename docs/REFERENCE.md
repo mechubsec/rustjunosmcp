@@ -1874,9 +1874,9 @@ explicit no-auth mode because no token identity exists.
 
 Over-limit responses carry `Retry-After: 1`. Concurrency permits are released when
 the response stream ends. A multi-router call holds one router slot for each unique
-top-level `router`, `router_name`, `routers`, or `router_names` target.
+target, whichever argument names it (`device`, `devices`, or a legacy `router` name).
 Per-router saturation is identified by the response body
-`{"error":"overloaded","limit":"router_concurrency"}`.
+`{"error":"overloaded","limit":"target_concurrency"}`.
 
 The per-router HTTP permit is acquired before a destructive workflow waits for its
 cross-process device lease. A destructive call counts once while waiting for or
