@@ -6,6 +6,8 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-28
+
 ### Added
 
 - `srx_list_policies` reports what else a rule depends on, in new optional fields:
@@ -28,6 +30,12 @@ All notable user-facing changes are recorded here. Format loosely follows
 - SRX tools no longer lose the rest of a device reply after a name such as `junos:HTTP`. The
   step that removes `junos:` attributes also removed that text and everything up to the next
   quoted value, so a policy with such a dynamic application could not be read.
+
+### Upgrade notes
+
+- The default limit is 4 calls at once per device, and it now applies to most calls. A fifth call
+  to the same device gets a 503 with `Retry-After: 1`. Raise the limit with
+  `--max-inflight-requests-per-router` (0 = no limit).
 
 ## [3.3.2] - 2026-12-26
 
