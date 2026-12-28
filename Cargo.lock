@@ -1770,7 +1770,7 @@ dependencies = [
 
 [[package]]
 name = "junos-catalog"
-version = "3.3.2"
+version = "3.4.0"
 dependencies = [
  "flate2",
  "schemars",
@@ -3168,7 +3168,7 @@ dependencies = [
 
 [[package]]
 name = "rust-junosmcp"
-version = "3.3.2"
+version = "3.4.0"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3222,7 +3222,7 @@ dependencies = [
 
 [[package]]
 name = "rust-junosmcp-auth"
-version = "3.3.2"
+version = "3.4.0"
 dependencies = [
  "arc-swap",
  "axum",
@@ -3236,7 +3236,7 @@ dependencies = [
 
 [[package]]
 name = "rust-junosmcp-core"
-version = "3.3.2"
+version = "3.4.0"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -3285,7 +3285,7 @@ dependencies = [
 
 [[package]]
 name = "rust-junosmcp-srx-core"
-version = "3.3.2"
+version = "3.4.0"
 dependencies = [
  "aho-corasick",
  "base64ct",
