@@ -567,3 +567,14 @@ fn tools_list_advertises_write_tools_named_in_an_explicit_allowlist() {
         ]
     );
 }
+
+/// A picked port is bound later by a child process, so nothing else may get it
+/// in between: it must be one the kernel never hands out by itself.
+#[test]
+fn picked_ports_are_outside_the_ephemeral_range() {
+    let range = std::fs::read_to_string("/proc/sys/net/ipv4/ip_local_port_range").unwrap();
+    let lowest_ephemeral: u16 = range.split_whitespace().next().unwrap().parse().unwrap();
+    let (first, second) = (common::pick_port(), common::pick_port());
+    assert!(first < lowest_ephemeral && second < lowest_ephemeral);
+    assert_ne!(first, second);
+}

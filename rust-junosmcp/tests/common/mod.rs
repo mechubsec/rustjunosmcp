@@ -15,6 +15,7 @@ use std::io::{BufReader, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 /// Absolute path to the freshly-built `rust-junosmcp` binary.
@@ -285,23 +286,23 @@ pub fn call_tool(child: &mut StdioChild, name: &str, args: Value) -> Value {
 // are reused as-is.
 // ---------------------------------------------------------------------------
 
+/// A free loopback port for a server that binds it later, in a child process.
 ///
-/// The kernel can hand the same ephemeral port to two parallel tests once the
-/// probe listener is dropped and before either server binds. The loser's server
-/// fails to bind, yet `wait_for_port` succeeds against the winner and the test
-/// then sees 401 `invalid_token`. Remember every port issued in this process
-/// and never reissue one.
+/// Taken from below the kernel's ephemeral range (32768 and up on Linux). An
+/// ephemeral port would be free again once the probe listener is dropped, so a
+/// parallel test's port-0 bind (`FakeNetconf`) or outgoing connection could get
+/// it before the server binds. `wait_for_port` then succeeds against the wrong
+/// listener, and the test fails with "Wrong number of tokens in status line"
+/// (an SSH banner) or a 401 (another test's server).
+///
+/// Never repeats a port in this process. The process id spreads out the starting
+/// points of test binaries that run at the same time.
 pub fn pick_port() -> u16 {
-    static ISSUED: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+    static ISSUED: AtomicU32 = AtomicU32::new(0);
     loop {
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
-        let mut issued = ISSUED.lock().unwrap();
-        if !issued.contains(&port) {
-            issued.push(port);
+        let offset = std::process::id() * 64 + ISSUED.fetch_add(1, Ordering::Relaxed);
+        let port = 20_000 + (offset % 12_000) as u16;
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
             return port;
         }
     }
