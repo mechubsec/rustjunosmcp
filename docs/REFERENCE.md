@@ -1,9 +1,10 @@
 # rust-junosmcp reference
 
 Detailed reference moved out of the README. The [README](../README.md) covers
-installing the server and choosing a safety mode. Per-version history is in
+installing and using the server. Per-version history is in
 [featurescope.md](../featurescope.md).
 
+One `rust-junosmcp` process serves the core Junos tools and the SRX workflows from one
 tool registry and endpoint. It is drop-in compatible with
 [Juniper/junos-mcp-server](https://github.com/Juniper/junos-mcp-server) on the
 inventory format and core tool surface, but built on async Rust
@@ -635,6 +636,108 @@ before deploying. The same warnings apply.
 - Text input fields (`command`, `config_text`, `template_content`,
   `pfe_command`) are capped at 1 MB. Batch lists are capped at 100
   routers and 50 commands.
+
+## Choosing a safety mode
+
+By default, every configuration write goes through a change set: one principal
+proposes it, a different principal approves it, and then it is applied. A
+principal is a bearer token. Choose how that rule applies to your deployment.
+
+| | Two-person (default) | Lab mode (`--lab-mode`) |
+|---|---|---|
+| Flag | none | `--lab-mode` |
+| Who approves | a second principal | nobody; approved on creation |
+| Self-approval | refused | not needed |
+| Record | approver identity | `approver: null`, `approval_waiver: "lab-mode"` |
+| Use it for | anything real | a single-operator lab |
+
+### Two-person change control (default)
+
+The flow is `create_junos_change_set`, then `approve_junos_change_set`, then
+`apply_junos_change_set`. **A change set needs a second principal unless lab mode
+is on.** The token that creates a change set cannot approve it. Plan, plan digest,
+drift detection and apply-time revalidation all run.
+
+Set it up with two tokens. A wildcard token is
+read-only, so it can do neither job.
+
+- A proposer token that names the change-set tools.
+- An approver token held by a different person, with `--actor-type human` and
+  the `approve_junos_change_set` tool. The server refuses approval from a
+  non-human actor.
+
+Mint both on the server. These commands are for the packaged install, run as root
+inside the host or container; for Docker, see
+[HOW-TO-SETUP-DOCKER.md](HOW-TO-SETUP-DOCKER.md):
+
+```bash
+runuser -u jmcp -- /usr/local/bin/rust-junosmcp token add --tokens-file /var/lib/jmcp/tokens.json -f /etc/jmcp/devices.json \
+  --name proposer --actor-type agent --devices '*' \
+  --tools get_junos_candidate_fingerprint,create_junos_change_set,get_junos_change_set_status,apply_junos_change_set,confirm_junos_change_set
+
+runuser -u jmcp -- /usr/local/bin/rust-junosmcp token add --tokens-file /var/lib/jmcp/tokens.json -f /etc/jmcp/devices.json \
+  --name alice --actor-type human --devices '*' \
+  --tools approve_junos_change_set
+```
+
+Then signal the running server: `systemctl kill -s HUP rust-junosmcp.service`.
+
+Two tokens held by one person are not a second reviewer. To bind the approver to
+a real identity, use a verified approver (`--oidc-issuer`,
+`--require-verified-approver`). See
+[`--lab-mode`](#--lab-mode) and
+[Verified approver](#verified-approver-setup-and-failure-behaviour).
+
+Commits are issued as `commit confirmed` by default, so a bad change rolls back
+on its own unless confirmed. See
+[Confirmed commits](#confirmed-commits-v03-default-on-since-v012).
+
+### Turning lab mode on and checking it
+
+[`--lab-mode`](#--lab-mode) waives the second principal. Do not enable it on a
+server that manages production devices.
+
+Docker: add `--lab-mode` to the arguments after the image name.
+
+LXC: add it in a systemd drop-in so an upgrade does not drop it. The drop-in
+restates `ExecStart` in full, so copy the arguments from
+[`packaging/systemd/rust-junosmcp.service`](../packaging/systemd/rust-junosmcp.service)
+and append the flag:
+
+```ini
+# systemctl edit rust-junosmcp
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/rust-junosmcp \
+    --device-mapping /etc/jmcp/devices.json \
+    --transport streamable-http \
+    --host 127.0.0.1 \
+    --port 30030 \
+    --tokens-file /var/lib/jmcp/tokens.json \
+    --device-lease-dir /var/lib/jmcp/device-leases \
+    --audit-hmac-key-file /var/lib/jmcp/audit-hmac.key \
+    --inventory-readonly \
+    --lab-mode
+```
+
+A drop-in does not touch the running process, so restart it, then confirm the
+running server has the flag:
+
+```bash
+# LXC
+pct exec <vmid> -- systemctl restart rust-junosmcp
+pct exec <vmid> -- bash -c 'tr "\0" " " < /proc/$(systemctl show -p MainPID --value rust-junosmcp)/cmdline | grep -o -- --lab-mode'
+
+# Docker
+docker inspect -f '{{.Args}}' <container> | grep -o -- --lab-mode
+```
+
+Output of `--lab-mode` means it is on. Silence means it is off. Two-person mode
+is the same configuration without the flag.
+
+Related: [`--allow-direct-commit`](#--allow-direct-commit) (off by default) and the
+[plane guard](#security-director-and-mist-managed-srx) for devices managed by
+Security Director or Mist.
 
 ## `--lab-mode`
 
@@ -1302,7 +1405,7 @@ curl -LO "${base}/rust-junosmcp_${version}_amd64.tar.gz.cosign.bundle"
 sha256sum -c "rust-junosmcp_${version}_amd64.tar.gz.sha256"
 
 cosign verify-blob \
-  --certificate-identity "https://github.com/mechubsec/mecmcp/.github/workflows/reusable-sign-release-tarball.yml@f927c820f39369b2601e11e31334cc5b504b1fd1" \
+  --certificate-identity-regexp '^https://github\.com/mechubsec/mecmcp/\.github/workflows/reusable-sign-release-tarball\.yml@' \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   --certificate-github-workflow-repository "mechubsec/rustjunosmcp" \
   --certificate-github-workflow-trigger "release" \
@@ -1314,13 +1417,9 @@ cosign verify-blob \
 
 Unlike the image workflow above, the `sign` job in this repo's own
 `release-sign-tarball.yml` delegates the actual signing to mecmcp's reusable
-workflow, so the OIDC certificate subject is *that* workflow's path, pinned
-to the exact commit SHA `release-sign-tarball.yml`'s `sign:` job currently
-references via its `uses:` line — not this repo's own workflow file, and not
-a branch ref. That pin moves whenever the `sign:` job is repinned to a newer
-mecmcp SHA or tag, so don't trust this README's SHA to stay accurate forever;
-check the `uses:` line in `.github/workflows/release-sign-tarball.yml` for
-the current pin.
+workflow, so the OIDC certificate subject is *that* workflow's path, not this
+repository's. The identity is a regexp because the certificate ends with the
+commit the reusable workflow is pinned to, and that pin moves.
 
 Because that reusable workflow lives in a public repo, any GitHub repository
 can call it and get a certificate with the same identity, so the identity
@@ -2005,3 +2104,14 @@ client-asserted and authenticated by nothing. Do not read them as equivalent.
 
 `request_id` correlates the transport event, the handler event, and (on Junos)
 the device commit comment.
+
+## Other documents
+
+- [HOW-TO-SETUP-LXC.md](HOW-TO-SETUP-LXC.md): build an LXC from scratch.
+- [HOW-TO-SETUP-DOCKER.md](HOW-TO-SETUP-DOCKER.md): run the container.
+- [HOW-TO-SETUP-PROXMOX-OCI.md](HOW-TO-SETUP-PROXMOX-OCI.md): run the image as a Proxmox VE OCI application container.
+- [agent-install.md](../guides/agent-install.md): agent-guided install.
+- [featurescope.md](../featurescope.md): what each release added.
+- [SECURITY.md](../SECURITY.md): reporting a vulnerability.
+- [THREAT-MODEL.md](THREAT-MODEL.md), [AUDIT.md](AUDIT.md), [METRICS.md](METRICS.md), [BENCHMARKS.md](BENCHMARKS.md).
+- [CONTRIBUTING.md](../CONTRIBUTING.md): build and test.

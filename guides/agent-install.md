@@ -128,7 +128,7 @@ anything. Then read and report:
   - It makes no network calls other than `apt-get`.
 - `etc/systemd/system/rust-junosmcp.service`: the hardening flags, the bind
   address, and that it does not pass `--lab-mode` or `--allow-direct-commit`.
-- The README section [2. Choose a safety mode](../README.md#2-choose-a-safety-mode)
+- [Choosing a safety mode](../docs/REFERENCE.md#choosing-a-safety-mode)
   and [`docs/THREAT-MODEL.md`](../docs/THREAT-MODEL.md). Summarize them.
 - The token scope you intend to mint (see step 4).
 - That the binary is the one the release built: `BUILD-INFO` carries
@@ -193,12 +193,11 @@ pct push <vmid> "$tarball" /tmp/pkg.tar.gz
 pct exec <vmid> -- bash -lc "cd /tmp && tar xzf pkg.tar.gz && cd rust-junosmcp_${version}_amd64 && JMCP_INSTALL_VERIFY_TOOLS=1 ./install.sh"
 ```
 
-Then follow [`HOW-TO-SETUP-LXC.md`](../docs/HOW-TO-SETUP-LXC.md) and the README
-LXC section to place `devices.json`, the key and `known_hosts` under
+Then follow [`HOW-TO-SETUP-LXC.md`](../docs/HOW-TO-SETUP-LXC.md) to place `devices.json`, the key and `known_hosts` under
 `/etc/jmcp`, `chown jmcp:jmcp`, and set the modes.
 
-**Docker.** Create the directories and mounts exactly as in the README Docker
-section, with `$image` from step 2 (by digest). Do not bind-mount `tokens.json`
+**Docker.** Create the directories and mounts exactly as in
+[`HOW-TO-SETUP-DOCKER.md`](../docs/HOW-TO-SETUP-DOCKER.md), with `$image` from step 2 (by digest). Do not bind-mount `tokens.json`
 as a single file. Use the two-person command with no `--lab-mode`.
 
 **Stdio.** Copy the binary from the verified tarball to a user-owned path with
@@ -207,8 +206,23 @@ mode 0755. Use the per-user state paths in
 and [`examples/vscode-mcp.json`](../examples/vscode-mcp.json). Check the flags
 with `rust-junosmcp --help` before registering.
 
-**Mint the read-only token (HTTP).** Use the `jmcp` function from the README
-section "Mint a token". Redirect stdout to a `0600` file (`umask 077`) so the
+**Mint the read-only token (HTTP).** Define `jmcp` for the install:
+
+```sh
+# LXC: run as the service user inside the guest.
+jmcp() { pct exec <vmid> -- runuser -u jmcp -- /usr/local/bin/rust-junosmcp "$@"; }
+
+# Docker: run from the directory that holds devices.json and state/.
+jmcp() {
+  # Same user as the server: whoever owns state/ (you, or 65532).
+  docker run --rm --user "$(stat -c %u:%g state)" --entrypoint /usr/local/bin/rust-junosmcp \
+    -v "$PWD/devices.json:/etc/jmcp/devices.json:ro" \
+    -v "$PWD/state:/var/lib/jmcp" \
+    "$image" "$@"
+}
+```
+
+Redirect stdout to a `0600` file (`umask 077`) so the
 secret never enters your context, do not read that file, and tell the user its
 path. The user copies the secret into their client's secret store or an
 environment variable.
