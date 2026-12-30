@@ -6,6 +6,20 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The configuration path check no longer refuses `set system syslog host <ip> any info` or a
+  `vrf-target target:X:Y` without `import` or `export`. (#810)
+- It also accepts more valid lines whose keyword the CLI omits: interface `filter input F`,
+  `redundant-parent reth0`, policy `then metric 10`, `local-preference`, `preference` and `tag`,
+  static route `preference`, `metric` and `tag`, `backup-router`, source NAT pool port ranges,
+  `range-address A to B`, IKE `local-identity` and `remote-identity`, MNHA IDs and signal routes,
+  and `if-route-exists address-family inet`.
+
+### Changed
+
+- The path check refuses a syslog facility that Junos does not have (`file messages bogus info`).
+
 ## [3.4.0] - 2026-12-28
 
 ### Added

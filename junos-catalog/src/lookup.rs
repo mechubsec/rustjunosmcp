@@ -172,13 +172,15 @@ const RENAMED_KEYWORDS: &[(&str, &[&str])] = &[(
 /// Lists whose keyword the CLI omits, field-verified on the bench-lab
 /// baselines: `interfaces ge-0/0/0` for `interfaces interface ge-0/0/0`,
 /// `vlans v1` (EX), `routing-instances mgmt_junos`, and the syslog facility
-/// in `system syslog file messages any any`. Add an entry when a real line
-/// is rejected; never accept any list.
+/// in `system syslog file messages any any`. A key that is an enumeration (the
+/// facility) must be one of its values. Add an entry when a real line is
+/// rejected; never accept any list.
 const ELIDED_LISTS: &[&str] = &[
     "interfaces interface",
     "vlans vlan",
     "routing-instances instance",
     "system syslog file contents",
+    "system syslog host contents",
     "system syslog user contents",
 ];
 
@@ -186,8 +188,9 @@ const ELIDED_LISTS: &[&str] = &[
 /// baselines (`storm-control default`, `traceoptions file f1`,
 /// `default-policy deny-all`, `address a1 10.0.0.0/8`) and on a 26.2 vSRX
 /// (`autonomous-system 65000`, `stream s1 host 192.0.2.1`, `source-nat pool
-/// p1`, `unnumbered-address ge-0/0/0.0`). Add an entry when a real line is
-/// rejected; never accept any leaf.
+/// p1`, `unnumbered-address ge-0/0/0.0`). An entry matches the end of the
+/// path: name the parent too unless the leaf name is unmistakable. Add an entry
+/// when a real line is rejected; never accept any leaf.
 const POSITIONAL_LEAVES: &[&str] = &[
     "profile-name",
     "filename",
@@ -205,6 +208,41 @@ const POSITIONAL_LEAVES: &[&str] = &[
     "dst-addr-name",
     "addr-prefix",
     "addr-prefix-name",
+    // Documented, not yet field-verified: `vrf-target target:65000:100`.
+    "vrf-target community",
+    // Printed by lab SRXs, with their direct siblings.
+    "filter input filter-name",
+    "filter output filter-name",
+    "redundant-parent parent",
+    "then metric metric",
+    "then local-preference local-preference",
+    "then preference preference",
+    "then tag tag",
+    "if-route-exists address-family inet address",
+    "static route preference metric-value",
+    "static route metric metric-value",
+    "static route tag metric-value",
+    "system backup-router address",
+    "source pool port range low",
+    "source pool port range to high",
+    "range-address to range-high",
+    "local-identity hostname identity-hostname",
+    "local-identity inet identity-ipv4",
+    "local-identity inet6 identity-ipv6",
+    "local-identity user-at-hostname identity-user",
+    "local-identity key-id string-key-id",
+    "remote-identity hostname identity-hostname",
+    "remote-identity inet identity-ipv4",
+    "remote-identity inet6 identity-ipv6",
+    "remote-identity user-at-hostname identity-user",
+    "remote-identity key-id string-key-id",
+    "chassis high-availability local-id id",
+    "chassis high-availability local-domain-id id",
+    "chassis high-availability grid-id id",
+    "services-redundancy-group peer-id id",
+    "services-redundancy-group active-signal-route ip-address",
+    "services-redundancy-group backup-signal-route ip-address",
+    "services-redundancy-group activeness-probe dest-ip ip-address",
 ];
 
 /// Whether `value` fits a leaf type: any value unless it is an enumeration
@@ -569,10 +607,13 @@ impl Catalog {
                 if node(&child(&list, &format!("{token}-name"))).is_some() {
                     return Some((list, 2));
                 }
-                // Only a field-verified list may drop its keyword, and then
-                // the key value must be last or followed by a child.
+                // Only a listed list may drop its keyword, and then the key
+                // value must fit and be last or followed by a child.
+                let key_fits = node(&child(&list, "name"))
+                    .is_none_or(|key| enum_allows(key.type_name.as_deref(), token));
                 let next_fits = next.is_none_or(|next| node(&child(&list, next)).is_some());
-                (ELIDED_LISTS.contains(&list.as_str()) && next_fits).then_some((list, 1))
+                (ELIDED_LISTS.contains(&list.as_str()) && key_fits && next_fits)
+                    .then_some((list, 1))
             });
             if let Some((list, consumed)) = elided {
                 current = list;
@@ -583,11 +624,13 @@ impl Catalog {
             // leaves (`storm-control default`, `traceoptions file f1`,
             // `default-policy deny-all`, `address a1 10.0.0.0/8`).
             let positional = direct_children(&current).any(|candidate| {
-                let name = candidate.rsplit(' ').next().unwrap_or_default();
-                POSITIONAL_LEAVES.contains(&name)
-                    && node(&candidate).is_some_and(|entry| {
-                        entry.kind == "leaf" && enum_allows(entry.type_name.as_deref(), token)
-                    })
+                POSITIONAL_LEAVES.iter().any(|leaf| {
+                    candidate
+                        .strip_suffix(leaf)
+                        .is_some_and(|parent| parent.is_empty() || parent.ends_with(' '))
+                }) && node(&candidate).is_some_and(|entry| {
+                    entry.kind == "leaf" && enum_allows(entry.type_name.as_deref(), token)
+                })
             });
             let next_fits = next.is_none_or(|next| node(&child(&current, next)).is_some());
             if !(positional && next_fits) {
