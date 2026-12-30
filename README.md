@@ -26,7 +26,7 @@ These steps install the signed release as a service. You need a Debian 13 (trixi
 Download, verify and install. Stop if either check fails:
 
 ```bash
-version=3.4.0
+version=3.4.1
 base="https://github.com/mechubsec/rustjunosmcp/releases/download/v${version}"
 tarball="rust-junosmcp_${version}_amd64.tar.gz"
 curl -fLO "$base/$tarball" && curl -fLO "$base/$tarball.sha256" && curl -fLO "$base/$tarball.cosign.bundle"

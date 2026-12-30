@@ -153,8 +153,8 @@ Obtain the immutable digest for the version you want to run. If the image has no
 been pulled yet, choose one of the published registries and pull it first:
 
 ```bash
-image=ghcr.io/mechubsec/rustjunosmcp:3.4.0
-# Docker Hub equivalent: image=docker.io/mechub/rustjunosmcp:3.4.0
+image=ghcr.io/mechubsec/rustjunosmcp:3.4.1
+# Docker Hub equivalent: image=docker.io/mechub/rustjunosmcp:3.4.1
 docker pull "$image"
 image=$(docker inspect "$image" \
     --format '{{index .RepoDigests 0}}')
@@ -168,7 +168,7 @@ Verify the image signature before you mount an inventory or SSH key into it, and
 stop if the check fails. Set `version` to the release you pulled, without the `v`:
 
 ```bash
-version=3.4.0
+version=3.4.1
 cosign verify \
   --certificate-identity-regexp '^https://github\.com/mechubsec/mecmcp/\.github/workflows/reusable-release-image\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \

@@ -1204,7 +1204,7 @@ directory. Private-key paths in `devices.json` must use their in-container
 locations under `/etc/jmcp/keys`.
 
 ```bash
-# Pull the prebuilt image (tags: latest, a release such as 3.4.0, or a minor line such as 3.4).
+# Pull the prebuilt image (tags: latest, a release such as 3.4.1, or a minor line such as 3.4).
 docker pull ghcr.io/mechubsec/rustjunosmcp:latest
 
 # Prepare host paths. Review scanned host-key fingerprints against a trusted
@@ -1243,8 +1243,8 @@ cosign verify \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   --certificate-github-workflow-repository mechubsec/rustjunosmcp \
   --certificate-github-workflow-trigger push \
-  --certificate-github-workflow-ref refs/tags/v3.4.0 \
-  ghcr.io/mechubsec/rustjunosmcp:3.4.0
+  --certificate-github-workflow-ref refs/tags/v3.4.1 \
+  ghcr.io/mechubsec/rustjunosmcp:3.4.1
 ```
 
 `release-image.yml` delegates signing to mecmcp's reusable workflow, so the
@@ -1345,7 +1345,7 @@ docker run --rm -i \
 ./scripts/package-lxc.sh
 
 # Verify the checksum.
-sha256sum -c dist/rust-junosmcp_3.4.0_amd64.tar.gz.sha256
+sha256sum -c dist/rust-junosmcp_3.4.1_amd64.tar.gz.sha256
 
 # Push and install on VM 115. The installer copies the unified binary and unit
 # from its extracted package root.
@@ -1361,8 +1361,8 @@ sha256sum -c dist/rust-junosmcp_3.4.0_amd64.tar.gz.sha256
 #
 # Debian 13 also matches docs/PACKAGING.md §2, the container runtime base, and
 # rustpanosmcp — one distro generation to track CVEs against, not three.
-pct push 115 dist/rust-junosmcp_3.4.0_amd64.tar.gz /tmp/jmcp.tar.gz
-pct exec 115 -- bash -c "tar xzf /tmp/jmcp.tar.gz -C /tmp && /tmp/rust-junosmcp_3.4.0_amd64/install.sh"
+pct push 115 dist/rust-junosmcp_3.4.1_amd64.tar.gz /tmp/jmcp.tar.gz
+pct exec 115 -- bash -c "tar xzf /tmp/jmcp.tar.gz -C /tmp && /tmp/rust-junosmcp_3.4.1_amd64/install.sh"
 ```
 
 **Downloading a prebuilt release tarball instead:** each GitHub release also
@@ -1374,7 +1374,7 @@ alone only proves the download was not corrupted in transit, not that it came
 from this repository's release workflow:
 
 ```bash
-version=3.4.0
+version=3.4.1
 base="https://github.com/mechubsec/rustjunosmcp/releases/download/v${version}"
 curl -LO "${base}/rust-junosmcp_${version}_amd64.tar.gz"
 curl -LO "${base}/rust-junosmcp_${version}_amd64.tar.gz.sha256"
