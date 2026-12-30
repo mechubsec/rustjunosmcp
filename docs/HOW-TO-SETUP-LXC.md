@@ -77,9 +77,9 @@ install.sh
 BUILD-INFO
 ```
 
-> **Note.** Release tags do not currently carry this tarball as an asset, and CI
-> builds it without uploading it. Until that changes, assembling it as above is
-> the supported path.
+> **Note.** Each GitHub release also carries this tarball, already built and
+> signed. To use it, follow the download and verify steps in the
+> [README](../README.md#manual) and skip sections 1 and 2.
 
 ## 3. Create the container
 
@@ -250,6 +250,21 @@ enforced. A `000` means nothing is listening on that address or port.
 Checking `SystemCallErrorNumber` matters. Without it a denied syscall raises
 SIGSYS and kills the process mid-request instead of returning `EPERM`; that is
 mecmcp#351, and reading it back from the unit is how you know the fix is present.
+
+## Upgrading
+
+Read the [CHANGELOG](../CHANGELOG.md) upgrade notes, then install the new tarball
+the same way as in section 4. The installer does not restart the service, so do
+that yourself and check the version:
+
+```bash
+pct exec <vmid> -- systemctl try-restart rust-junosmcp
+pct exec <vmid> -- /usr/local/bin/rust-junosmcp --version
+```
+
+The installer replaces the binary and the shipped unit, and leaves
+`devices.json`, `tokens.json` and `known_hosts` alone. Keep site settings in a
+drop-in, because edits to the shipped unit are lost.
 
 ## Rebuilding an existing rig
 

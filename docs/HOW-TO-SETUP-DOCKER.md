@@ -164,6 +164,20 @@ image=$(docker inspect "$image" \
 The digest should be recorded wherever the deployment is tracked, since it identifies
 the exact bytes.
 
+Verify the image signature before you mount an inventory or SSH key into it, and
+stop if the check fails. Set `version` to the release you pulled, without the `v`:
+
+```bash
+version=3.4.0
+cosign verify \
+  --certificate-identity-regexp '^https://github\.com/mechubsec/mecmcp/\.github/workflows/reusable-release-image\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository mechubsec/rustjunosmcp \
+  --certificate-github-workflow-trigger push \
+  --certificate-github-workflow-ref "refs/tags/v$version" \
+  "$image"
+```
+
 ## 4. Run it — two-person mode
 
 ```bash
