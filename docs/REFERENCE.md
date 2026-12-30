@@ -67,27 +67,6 @@ round trip with a ~400-byte reply, not a full config fetch. See
 Full results, the mock-target overhead numbers, method and reproduction steps:
 [docs/BENCHMARKS.md](BENCHMARKS.md).
 
-> ## v0.10.0 released — read before upgrading
->
-> Two **breaking** authorization changes, both requiring operator action:
-> a wildcard tool scope (`"tools": ["*"]`) no longer confers the 15 **write-capable**
-> tools, and `tokens.json` must be mode `0600` or the server refuses to start.
-> The new **`token set-scope`** command changes a token's scopes without
-> reissuing its secret, so you can narrow scopes on the running 0.9.x server
-> before swapping the binary. See
-> [Upgrading to v0.10](#upgrading-to-v010) for the procedure.
->
-> Security: the auth stack is now `unsafe`-free — `rust-junosmcp-auth` consumes
-> the shared [`mecmcp-auth`](https://github.com/mechubsec/mecmcp) crate,
-> which replaces hand-rolled secret zeroing with `zeroize` and `libc::getuid`
-> with `rustix`. A malformed token entry also no longer takes the whole store
-> offline at load.
->
-> Current tool surface: 50 tools by default (34 Junos-only with
-> `--no-default-features`). See the
-> [v0.10.0 release notes](https://github.com/mechubsec/rustjunosmcp/releases/tag/v0.10.0)
-> for the authorization changes above.
-
 ## Blocklist guardrails (v0.2)
 
 `devices.json` may carry an optional `_blocklist_defaults` block plus an
@@ -875,8 +854,8 @@ sudo systemctl edit rust-junosmcp
 
 Replacing `ExecStart` means restating it in full, so **copy the shipped
 command and append the flag** rather than writing a shorter one. Dropping
-other arguments would turn off structured auditing or HMAC redaction as a side
-effect of enabling lab mode:
+other arguments would turn off the keyed audit log or the read-only inventory
+as a side effect of enabling lab mode:
 
 ```ini
 [Service]
@@ -887,11 +866,10 @@ ExecStart=/usr/local/bin/rust-junosmcp \
     --transport streamable-http \
     --host 127.0.0.1 \
     --port 30030 \
-    --tokens-file /etc/jmcp/tokens.json \
-    --audit-format json \
-    --audit-journald \
-    --audit-redact devices=hmac \
-    --audit-hmac-key-file /etc/jmcp/audit-hmac.key \
+    --tokens-file /var/lib/jmcp/tokens.json \
+    --device-lease-dir /var/lib/jmcp/device-leases \
+    --audit-hmac-key-file /var/lib/jmcp/audit-hmac.key \
+    --inventory-readonly \
     --lab-mode
 ```
 
@@ -1226,7 +1204,7 @@ directory. Private-key paths in `devices.json` must use their in-container
 locations under `/etc/jmcp/keys`.
 
 ```bash
-# Pull the prebuilt image (tags: latest, 0.25, 0.26, 0.27).
+# Pull the prebuilt image (tags: latest, a release such as 3.4.0, or a minor line such as 3.4).
 docker pull ghcr.io/mechubsec/rustjunosmcp:latest
 
 # Prepare host paths. Review scanned host-key fingerprints against a trusted
@@ -1265,8 +1243,8 @@ cosign verify \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   --certificate-github-workflow-repository mechubsec/rustjunosmcp \
   --certificate-github-workflow-trigger push \
-  --certificate-github-workflow-ref refs/tags/v2.7.5 \
-  ghcr.io/mechubsec/rustjunosmcp:2.7.5
+  --certificate-github-workflow-ref refs/tags/v3.4.0 \
+  ghcr.io/mechubsec/rustjunosmcp:3.4.0
 ```
 
 `release-image.yml` delegates signing to mecmcp's reusable workflow, so the
@@ -1367,7 +1345,7 @@ docker run --rm -i \
 ./scripts/package-lxc.sh
 
 # Verify the checksum.
-sha256sum -c dist/rust-junosmcp_0.27.2_amd64.tar.gz.sha256
+sha256sum -c dist/rust-junosmcp_3.4.0_amd64.tar.gz.sha256
 
 # Push and install on VM 115. The installer copies the unified binary and unit
 # from its extracted package root.
@@ -1383,8 +1361,8 @@ sha256sum -c dist/rust-junosmcp_0.27.2_amd64.tar.gz.sha256
 #
 # Debian 13 also matches docs/PACKAGING.md §2, the container runtime base, and
 # rustpanosmcp — one distro generation to track CVEs against, not three.
-pct push 115 dist/rust-junosmcp_0.27.2_amd64.tar.gz /tmp/jmcp.tar.gz
-pct exec 115 -- bash -c "tar xzf /tmp/jmcp.tar.gz -C /tmp && /tmp/rust-junosmcp_0.27.2_amd64/install.sh"
+pct push 115 dist/rust-junosmcp_3.4.0_amd64.tar.gz /tmp/jmcp.tar.gz
+pct exec 115 -- bash -c "tar xzf /tmp/jmcp.tar.gz -C /tmp && /tmp/rust-junosmcp_3.4.0_amd64/install.sh"
 ```
 
 **Downloading a prebuilt release tarball instead:** each GitHub release also
@@ -1396,7 +1374,7 @@ alone only proves the download was not corrupted in transit, not that it came
 from this repository's release workflow:
 
 ```bash
-version=0.27.2
+version=3.4.0
 base="https://github.com/mechubsec/rustjunosmcp/releases/download/v${version}"
 curl -LO "${base}/rust-junosmcp_${version}_amd64.tar.gz"
 curl -LO "${base}/rust-junosmcp_${version}_amd64.tar.gz.sha256"
@@ -1454,7 +1432,7 @@ pct exec 115 -- chmod 0600 /etc/jmcp/devices.json
 # A wildcard tool scope grants read-only tools only; write tools must be named
 # explicitly. See "Upgrading to v0.10" and "Tool scopes and write tools" below.
 pct exec 115 -- runuser -u jmcp -- /usr/local/bin/rust-junosmcp token add \
-  --tokens-file /etc/jmcp/tokens.json \
+  --tokens-file /var/lib/jmcp/tokens.json \
   --name ops \
   --routers '*' \
   --tools get_router_list,gather_device_facts,execute_junos_command,get_junos_config,commit_check_config,load_and_commit_config
@@ -1627,11 +1605,11 @@ scope-restricted.
 >
 > ```bash
 > # Preferred: run subcommands as the service user.
-> sudo -u jmcp rust-junosmcp token add --tokens-file /etc/jmcp/tokens.json ...
+> sudo -u jmcp rust-junosmcp token add --tokens-file /var/lib/jmcp/tokens.json ...
 >
 > # Or fix ownership after running as root.
-> rust-junosmcp token add --tokens-file /etc/jmcp/tokens.json ...
-> chown jmcp:jmcp /etc/jmcp/tokens.json
+> rust-junosmcp token add --tokens-file /var/lib/jmcp/tokens.json ...
+> chown jmcp:jmcp /var/lib/jmcp/tokens.json
 > ```
 >
 > If the server hits this case on startup, the error message now reports the
@@ -1714,7 +1692,7 @@ flags nor the discovery route. Static tokens are tried first, and `--tokens-file
 is required.
 
 ```fish
-rust-junosmcp --transport streamable-http --tokens-file /etc/jmcp/tokens.json \
+rust-junosmcp --transport streamable-http --tokens-file /var/lib/jmcp/tokens.json \
   --oauth-issuer https://idp.lab.example/realms/lab \
   --oauth-resource https://junos.lab.example/mcp \
   --oauth-scope-map /etc/jmcp/oauth-scopes.json
@@ -1852,6 +1830,11 @@ runtime by the new binary, so **do the preparation while 0.9.x is still
 running** — otherwise the upgrade either fails to start or silently breaks
 write-capable clients.
 
+This applies only when upgrading from 0.9.x or earlier; see the
+[CHANGELOG](../CHANGELOG.md) for later upgrade notes. Those installs keep the
+token store at `/etc/jmcp/tokens.json`, which the commands below use. It moved to
+`/var/lib/jmcp/tokens.json` in 0.22.0, so use that path on a newer install.
+
 ### 1. Fix token-file permissions
 
 The new binary refuses to start on a group- or world-accessible
@@ -1871,7 +1854,7 @@ the calling process's uid, and the exact `chmod` — it is not a silent failure.
 
 ### 2. Re-scope wildcard tokens that need write tools
 
-A wildcard tool scope no longer confers the 15
+A wildcard tool scope no longer confers the
 [write-capable tools](#tool-scopes-and-write-tools). Any token with `"tools": ["*"]`
 that calls one of them will start getting `ToolNotInScope` refusals after the
 upgrade.
