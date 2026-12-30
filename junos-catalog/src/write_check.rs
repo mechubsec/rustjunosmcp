@@ -966,6 +966,132 @@ mod tests {
         }
     }
 
+    /// Each line with whether the check accepts it, on a 26.2 resolution.
+    fn verdicts<'a>(family: Family, lines: &[&'a str]) -> Vec<(&'a str, bool)> {
+        let catalog = Catalog::embedded();
+        let train = super::super::train_for("26.2R1.7").unwrap();
+        let res = Resolution {
+            warning: None,
+            ..catalog.resolve(family, train, None)
+        };
+        lines
+            .iter()
+            .map(|line| {
+                let accepted = check_config_paths(catalog, &res, &set(line)).is_ok();
+                (*line, accepted)
+            })
+            .collect()
+    }
+
+    /// #810: valid lines whose keyword the CLI omits, and near misses that must
+    /// stay refused.
+    #[test]
+    fn write_check_accepts_syslog_host_and_vrf_target_without_their_keyword() {
+        for family in [Family::JunosEs, Family::JunosEvo, Family::JunosEx] {
+            for (line, accepted) in verdicts(
+                family,
+                &[
+                    "set system syslog host 192.0.2.10 any info",
+                    "set system syslog host 192.0.2.10 interactive-commands any",
+                    "set system syslog host 192.0.2.10 change-log none",
+                    "set system syslog host 192.0.2.10 port 514",
+                    "set routing-instances CUST-A vrf-target target:65000:100",
+                    "set routing-instances CUST-A vrf-target import target:65000:100",
+                    "set routing-instances CUST-A vrf-target target:65000:1 export target:65000:2",
+                    "set protocols evpn vni-options vni 100 vrf-target target:65000:100",
+                    "set switch-options vrf-target target:65000:100",
+                    "set logical-systems LS1 routing-instances CUST-A vrf-target target:65000:100",
+                ],
+            ) {
+                assert!(accepted, "{family}: {line}");
+            }
+            for (line, accepted) in verdicts(
+                family,
+                &[
+                    "set system syslog host 192.0.2.10 bogus info",
+                    "set system syslog host 192.0.2.10 any bogus",
+                    "set system syslog host 192.0.2.10 bogus",
+                    "set system syslog file messages bogus info",
+                    "set system syslog hots 192.0.2.10 any info",
+                    "set routing-instances CUST-A vrf-target target:65000:100 bogus",
+                    "set routing-instances CUST-A vrf-target exprot target:65000:100",
+                    "set routing-instances CUST-A vrf-targe target:65000:100",
+                    // `community` stays a keyword everywhere else.
+                    "set routing-options static route 192.0.2.0/24 65000:100",
+                ],
+            ) {
+                assert!(!accepted, "{family}: {line}");
+            }
+        }
+    }
+
+    /// Statements with the same gap as #810, as lab SRXs print them, plus their
+    /// direct siblings; each entry is tied to its parent.
+    #[test]
+    fn write_check_accepts_other_omitted_keywords_only_below_their_parent() {
+        for (line, accepted) in verdicts(
+            Family::JunosEs,
+            &[
+                "set interfaces lo0 unit 0 family inet filter input PROTECT-RE",
+                "set interfaces lo0 unit 0 family inet6 filter output F6",
+                "set interfaces ge-0/0/1 gigether-options redundant-parent reth0",
+                "set policy-options policy-statement P term T then metric 20",
+                "set policy-options policy-statement P term T then metric add 5",
+                "set policy-options policy-statement P then local-preference 200",
+                "set policy-options policy-statement P term T then preference 5",
+                "set policy-options policy-statement P term T then tag 10",
+                "set policy-options condition C if-route-exists address-family inet 192.0.2.0/24 table inet.0",
+                "set routing-options static route 0.0.0.0/0 preference 5",
+                "set routing-options static route 0.0.0.0/0 metric 5",
+                "set routing-options static route 0.0.0.0/0 tag 5",
+                "set system backup-router 192.0.2.1",
+                "set system backup-router 192.0.2.1 destination 198.51.100.0/24",
+                "set security nat source pool P port range 10000",
+                "set security nat source pool P port range to 10099",
+                "set security nat source pool P port range 10000 to 10099",
+                "set security address-book global address A range-address 192.0.2.1 to 192.0.2.9",
+                "set security ike gateway G local-identity hostname a.example.com",
+                "set security ike gateway G remote-identity inet 192.0.2.1",
+                "set security ike gateway G local-identity inet6 2001:db8::1",
+                "set security ike gateway G remote-identity user-at-hostname u@example.com",
+                "set security ike gateway G local-identity key-id K1",
+                "set chassis high-availability local-id 1",
+                "set chassis high-availability local-id 1 local-ip 192.0.2.1",
+                "set chassis high-availability local-domain-id 1",
+                "set chassis high-availability grid-id 1",
+                "set chassis high-availability services-redundancy-group 1 peer-id 2",
+                "set chassis high-availability services-redundancy-group 1 active-signal-route 192.0.2.1",
+                "set chassis high-availability services-redundancy-group 1 backup-signal-route 192.0.2.1",
+                "set chassis high-availability services-redundancy-group 1 activeness-probe dest-ip 192.0.2.1",
+            ],
+        ) {
+            assert!(accepted, "{line}");
+        }
+        for (line, accepted) in verdicts(
+            Family::JunosEs,
+            &[
+                "set interfaces lo0 unit 0 family inet filter PROTECT-RE",
+                "set interfaces lo0 unit 0 family inet filter input F bogus",
+                "set interfaces ge-0/0/1 gigether-options redundant-parnt reth0",
+                "set policy-options policy-statement P term T then metric 20 bogus",
+                "set policy-options policy-statement P term T then metrik 20",
+                "set policy-options condition C if-route-exists address-family inett 192.0.2.0/24",
+                "set routing-options static route 0.0.0.0/0 preference 5 bogus",
+                "set routing-options static route 0.0.0.0/0 192.0.2.1",
+                "set system backup-router 192.0.2.1 bogus",
+                "set security nat source pool P port 10000",
+                "set security nat source pool P port range 10000 too 10099",
+                "set security address-book global address A range-address 192.0.2.1 192.0.2.9",
+                "set security ike gateway G local-identity a.example.com",
+                "set security ike gateway G local-identity hostname a.example.com bogus",
+                "set chassis high-availability 1",
+                "set chassis high-availability services-redundancy-group 1 activeness-probe 192.0.2.1",
+            ],
+        ) {
+            assert!(!accepted, "{line}");
+        }
+    }
+
     #[test]
     fn edit_distance_counts_edits() {
         assert_eq!(edit_distance("securty", "security"), 1);
