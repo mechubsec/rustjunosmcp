@@ -6,30 +6,39 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+## [3.4.1] - 2026-12-30
+
 ### Fixed
 
-- The configuration path check no longer refuses `set system syslog host <ip> any info` or a
-  `vrf-target target:X:Y` without `import` or `export`. (#810)
-- It also accepts more valid lines whose keyword the CLI omits: interface `filter input F`,
-  `redundant-parent reth0`, policy `then metric 10`, `local-preference`, `preference` and `tag`,
-  static route `preference`, `metric` and `tag`, `backup-router`, source NAT pool port ranges,
-  `range-address A to B`, IKE `local-identity` and `remote-identity`, MNHA IDs and signal routes,
-  and `if-route-exists address-family inet`.
-- And these: `prefix-list` entries, `as-path`, `802.3ad ae0`, `member-range A to B`, NAT port
-  ranges and pool `routing-instance`, BGP `metric-out`, `then next-hop` and `metric igp`,
-  `if-route-exists`, `confederation`, filter and APBR `then routing-instance`, MPLS path hops,
-  SNMP `source-address`, DHCP relay server groups, `vtep-source-interface`, cluster
-  `ip-monitoring`, and class-of-service interfaces, queues and rates.
-- It reads the match types of `route-filter`, `source-address-filter`, `prefix-list-filter` and
-  `martians` (`exact`, `upto /24`), policy `community add C1`, and SecIntel policy categories.
-- It accepts six statements that Junos prints but Juniper's YANG lacks, such as
+- The check of configuration paths before a write no longer refuses many valid lines whose
+  keyword the CLI omits. (#810)
+  - **System and interfaces:** `syslog host <ip> any info`, `backup-router`, SNMP `source-address`,
+    `filter input F`, `802.3ad ae0`, `redundant-parent reth0`, `member-range A to B`.
+  - **Policy and routing:** `prefix-list` entries, `as-path`, `then metric 10`, `then next-hop` and
+    similar actions, `if-route-exists`, static route `preference`, `metric` and `tag`,
+    `confederation`, BGP `metric-out`, MPLS path hops, and `vrf-target target:X:Y` without `import`
+    or `export`.
+  - **Security:** NAT port ranges and pool `routing-instance`, `range-address A to B`, IKE
+    `local-identity` and `remote-identity`, MNHA IDs and signal routes, cluster `ip-monitoring`,
+    and `then routing-instance` in filters and APBR.
+  - **Other:** class-of-service interfaces, queues and rates, DHCP relay server groups, and
+    `vtep-source-interface`.
+- The check reads the match types of `route-filter`, `source-address-filter`, `prefix-list-filter`
+  and `martians` (`exact`, `upto /24`), policy `community add C1`, and SecIntel policy categories.
+- The check accepts six statements that Junos prints but Juniper's YANG lacks, such as
   `system processes ntp enable` and `web-management http interface`.
 
 ### Changed
 
-- The path check refuses a syslog facility that Junos does not have (`file messages bogus info`),
-  `then community C1` without an action, and a word where a number or an address belongs
-  (`then metric bogus`).
+- The check refuses three things it let through before: a syslog facility that Junos does not have
+  (`file messages bogus info`), `then community C1` without an action, and a word where a number
+  or an address belongs (`then metric bogus`).
+
+### Documentation
+
+- The README is shorter; the detail moved to the reference and the setup guides.
+- The Docker Compose example keeps the token store in the state volume. If you mount `tokens.json`
+  as a single file, move it: the server does not see later token changes through such a mount.
 
 ## [3.4.0] - 2026-12-28
 
