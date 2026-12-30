@@ -56,7 +56,7 @@ mecmcp-redact = { workspace = true }
 dashmap      = { workspace = true }
 futures      = "0.3"
 rustnetconf  = { workspace = true }
-quick-xml    = "0.42"
+quick-xml    = "0.43"
 
 [dev-dependencies]
 # `seed_change_set_for_test` is behind this feature. Since mecmcp 0.22.0
