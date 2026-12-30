@@ -158,16 +158,44 @@ fn cli_prefix_len(cli: &str, query: &str) -> Option<usize> {
     (matched > 0).then_some(matched)
 }
 
-/// CLI keywords the YANG renames to avoid clashes, field-verified on the
-/// bench-lab baselines: CLI `match` under a NAT rule.
-const RENAMED_KEYWORDS: &[(&str, &[&str])] = &[(
-    "match",
-    &[
-        "src-nat-rule-match",
-        "dest-nat-rule-match",
-        "static-nat-rule-match",
-    ],
-)];
+/// CLI keywords the YANG renames to avoid clashes: `match` under a NAT rule
+/// (field-verified on the bench-lab baselines), `gigether-options 802.3ad ae0`
+/// and `member-range ge-0/0/1 to ge-0/0/5`.
+const RENAMED_KEYWORDS: &[(&str, &[&str])] = &[
+    (
+        "match",
+        &[
+            "src-nat-rule-match",
+            "dest-nat-rule-match",
+            "static-nat-rule-match",
+        ],
+    ),
+    ("802.3ad", &["ieee-802.3ad"]),
+    ("to", &["end-range"]),
+];
+
+/// Policy lists whose entry starts with an action: `community add C1`. The
+/// schema lists the actions in `choice-ident`.
+const ACTION_LISTS: &[&str] = &["community", "inline-community", "tunnel-attribute"];
+
+/// Prefix lists whose key is followed by a match type from `choice-ident`:
+/// `route-filter 10.0.0.0/8 exact`.
+const MATCH_TYPE_LISTS: &[&str] = &[
+    "route-filter",
+    "source-address-filter",
+    "prefix-list-filter",
+    "martians",
+];
+
+/// Whether a match type is followed by a value (`upto /24`), and if so whether
+/// `value` is one; `None` when the match type stands alone.
+fn match_value_fits(match_type: &str, value: Option<&str>) -> Option<bool> {
+    match match_type {
+        "upto" | "prefix-length-range" => Some(value.is_some_and(|value| value.starts_with('/'))),
+        "through" | "address-mask" => Some(value.is_some_and(is_address)),
+        _ => None,
+    }
+}
 
 /// Lists whose keyword the CLI omits, field-verified on the bench-lab
 /// baselines: `interfaces ge-0/0/0` for `interfaces interface ge-0/0/0`,
@@ -182,6 +210,17 @@ const ELIDED_LISTS: &[&str] = &[
     "system syslog file contents",
     "system syslog host contents",
     "system syslog user contents",
+    // Printed by lab SRXs.
+    "services security-intelligence policy category-profiles",
+    "services security-intelligence default-policy category-profiles",
+    "class-of-service interfaces interface",
+    // Documented CLI forms, not yet field-verified.
+    "policy-options prefix-list prefix-list-item",
+    "policy-options rtf-prefix-list prefix-list",
+    "protocols mpls path path-list",
+    "chassis cluster redundancy-group ip-monitoring family inet address",
+    "forwarding-options dhcp-relay server-group server-group",
+    "forwarding-options dhcp-relay server-group server-group address",
 ];
 
 /// Leaves whose keyword the CLI omits, field-verified on the bench-lab
@@ -243,15 +282,78 @@ const POSITIONAL_LEAVES: &[&str] = &[
     "services-redundancy-group active-signal-route ip-address",
     "services-redundancy-group backup-signal-route ip-address",
     "services-redundancy-group activeness-probe dest-ip ip-address",
+    "forwarding-classes queue class-name",
+    "advance-policy-based-routing profile rule then routing-instance routing-instance-name",
+    // Documented CLI forms, not yet field-verified.
+    "policy-options as-path path",
+    "as-path-group as-path path",
+    "ieee-802.3ad bundle",
+    "static-nat-rule-match destination-port low",
+    "destination-port to high",
+    "source-port to high",
+    "mapped-port low",
+    "mapped-port to high",
+    "source pool routing-instance ri-name",
+    "destination pool routing-instance ri-name",
+    "metric-out metric-value",
+    "metric-out igp metric-offset",
+    "metric-out minimum-igp metric-offset",
+    "then metric igp metric_offset",
+    "then next-hop address",
+    "condition if-route-exists address",
+    "routing-options confederation confederation-as",
+    "filter term then routing-instance routing-instance-name",
+    "snmp trap-options source-address address",
+    "class-of-service interfaces interface unit shaping-rate rate",
+    "class-of-service schedulers transmit-rate rate",
+    "dhcp-relay active-server-group active-server-group",
+    "switch-options vtep-source-interface interface-name",
 ];
 
-/// Whether `value` fits a leaf type: any value unless it is an enumeration
-/// (`enumeration: deny-all | permit-all`), which must list it.
-fn enum_allows(type_name: Option<&str>, value: &str) -> bool {
-    match type_name.and_then(|name| name.strip_prefix("enumeration:")) {
-        Some(values) => values.split('|').any(|allowed| allowed.trim() == value),
-        None => true,
+/// Whether `value` looks like an IP address or prefix (`10.0.0.0/8`, `10/8`,
+/// `::/0`). Loose on purpose: the device judges the value, this only tells it
+/// from a mistyped keyword.
+fn is_address(value: &str) -> bool {
+    value.contains(['.', ':', '/'])
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_hexdigit() || matches!(ch, '.' | ':' | '/'))
+}
+
+/// Whether `value` fits a leaf type: one of an enumeration's values
+/// (`enumeration: deny-all | permit-all`), a number for an integer, an address
+/// for an IP type; anything for any other type. A `$variable` or a group's
+/// `<wildcard>` stands for any number or address.
+fn value_fits(type_name: Option<&str>, value: &str) -> bool {
+    let Some(name) = type_name else {
+        return true;
+    };
+    let value = value.trim_matches('"');
+    if let Some(values) = name.strip_prefix("enumeration:") {
+        return values.split('|').any(|allowed| allowed.trim() == value);
     }
+    if value.starts_with(['$', '<']) {
+        return true;
+    }
+    if matches!(
+        name.trim_start_matches('u'),
+        "int8" | "int16" | "int32" | "int64"
+    ) {
+        return value
+            .trim_start_matches('-')
+            .starts_with(|ch: char| ch.is_ascii_digit());
+    }
+    let address = [
+        "ipprefix",
+        "ipv4prefix",
+        "ipv6prefix",
+        "ipv4addr",
+        "ipv6addr",
+        "ipaddr",
+    ]
+    .iter()
+    .any(|kind| name.starts_with(kind));
+    !address || is_address(value)
 }
 
 fn child(parent: &str, token: &str) -> String {
@@ -525,7 +627,8 @@ impl Catalog {
     /// ge-0/0/0` for `interfaces interface ge-0/0/0`), keyword-named keys (`from-zone X
     /// to-zone Y` for the `from-zone-name`/`to-zone-name` keys), the values of
     /// [`POSITIONAL_LEAVES`] without their keyword, the CLI names in
-    /// [`RENAMED_KEYWORDS`], and the
+    /// [`RENAMED_KEYWORDS`], the actions and match types of [`ACTION_LISTS`]
+    /// and [`MATCH_TYPE_LISTS`], and the
     /// root hierarchy repeated under `logical-systems <name>` and
     /// `tenants <name>`.
     pub fn config_path_exists(&self, res: &Resolution, path: &[&str]) -> bool {
@@ -556,6 +659,31 @@ impl Catalog {
                 .filter(|candidate| is_list(candidate))
                 .collect::<Vec<_>>()
         };
+        // Whether `token` is the value of a leaf of `parent` whose keyword the
+        // CLI omits (`storm-control default`, `traceoptions file f1`,
+        // `default-policy deny-all`, `address a1 10.0.0.0/8`).
+        let positional = |parent: &str, token: &str| {
+            direct_children(parent).any(|candidate| {
+                POSITIONAL_LEAVES.iter().any(|leaf| {
+                    candidate
+                        .strip_suffix(leaf)
+                        .is_some_and(|parent| parent.is_empty() || parent.ends_with(' '))
+                }) && node(&candidate).is_some_and(|entry| {
+                    // The YANG types a rate (`10m`) as a plain string.
+                    let type_name = match candidate.ends_with(" rate") {
+                        true => Some("uint64"),
+                        false => entry.type_name.as_deref(),
+                    };
+                    entry.kind == "leaf" && value_fits(type_name, token)
+                })
+            })
+        };
+        // Whether `token` fits as a key of `list`, one the CLI may elide.
+        let elided_key = |list: &str, token: &str| {
+            ELIDED_LISTS.contains(&list)
+                && node(&child(list, "name"))
+                    .is_none_or(|key| value_fits(key.type_name.as_deref(), token))
+        };
 
         let mut current = String::new();
         let mut index = 0;
@@ -580,6 +708,20 @@ impl Catalog {
                 }
                 current = named;
                 index += 1;
+                let name = current.rsplit(' ').next().unwrap_or_default();
+                let choices = node(&child(&current, "choice-ident"))
+                    .and_then(|choice| choice.type_name.as_deref());
+                if let (Some(choices), Some(action)) = (choices, next)
+                    && ACTION_LISTS.contains(&name)
+                {
+                    let fits = matches!(action, "+" | "-" | "=") && name != "tunnel-attribute"
+                        || value_fits(Some(choices), action);
+                    if !fits {
+                        return false;
+                    }
+                    index += 2;
+                    continue;
+                }
                 if entry.kind == "list" && next.is_some() {
                     // The key value; a list that mirrors the root hierarchy
                     // (`logical-systems <name>`) continues from the root.
@@ -590,6 +732,16 @@ impl Catalog {
                         .is_some_and(|note| note.contains("root hierarchy"))
                     {
                         current.clear();
+                    } else if let (Some(choices), Some(match_type)) = (choices, path.get(index))
+                        && MATCH_TYPE_LISTS.contains(&name)
+                        && value_fits(Some(choices), match_type)
+                    {
+                        index += 1;
+                        match match_value_fits(match_type, path.get(index).copied()) {
+                            Some(true) => index += 1,
+                            Some(false) => return false,
+                            None => {}
+                        }
                     }
                 }
                 continue;
@@ -608,32 +760,23 @@ impl Catalog {
                     return Some((list, 2));
                 }
                 // Only a listed list may drop its keyword, and then the key
-                // value must fit and be last or followed by a child.
-                let key_fits = node(&child(&list, "name"))
-                    .is_none_or(|key| enum_allows(key.type_name.as_deref(), token));
-                let next_fits = next.is_none_or(|next| node(&child(&list, next)).is_some());
-                (ELIDED_LISTS.contains(&list.as_str()) && key_fits && next_fits)
-                    .then_some((list, 1))
+                // value must fit and be last or followed by what the list holds.
+                let next_fits = next.is_none_or(|next| {
+                    node(&child(&list, next)).is_some()
+                        || positional(&list, next)
+                        || list_children(&list)
+                            .iter()
+                            .any(|below| elided_key(below, next))
+                });
+                (elided_key(&list, token) && next_fits).then_some((list, 1))
             });
             if let Some((list, consumed)) = elided {
                 current = list;
                 index += consumed;
                 continue;
             }
-            // A positional leaf value: the CLI omits the keyword of a few
-            // leaves (`storm-control default`, `traceoptions file f1`,
-            // `default-policy deny-all`, `address a1 10.0.0.0/8`).
-            let positional = direct_children(&current).any(|candidate| {
-                POSITIONAL_LEAVES.iter().any(|leaf| {
-                    candidate
-                        .strip_suffix(leaf)
-                        .is_some_and(|parent| parent.is_empty() || parent.ends_with(' '))
-                }) && node(&candidate).is_some_and(|entry| {
-                    entry.kind == "leaf" && enum_allows(entry.type_name.as_deref(), token)
-                })
-            });
             let next_fits = next.is_none_or(|next| node(&child(&current, next)).is_some());
-            if !(positional && next_fits) {
+            if !(positional(&current, token) && next_fits) {
                 return false;
             }
             index += 1;

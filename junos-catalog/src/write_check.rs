@@ -27,6 +27,38 @@ const KNOWN_OMISSIONS: &[&[&str]] = &[
     &["system", "phone-home"],
     // The preloaded CA bundle (SRX1600, SRX345, SRX440 on 25.4; vSRX 26.2).
     &["security", "pki", "ca-profile", "*", "pre-load"],
+    // vSRX 26.2 and SRX440 25.4 managed by Security Director Cloud.
+    &[
+        "security",
+        "log",
+        "stream",
+        "*",
+        "transport",
+        "division",
+        "line-based",
+    ],
+    // vSRX and SRX440 on 25.4 and 26.2.
+    &["system", "processes", "ntp", "enable"],
+    // SRX440 on 25.4.
+    &[
+        "system",
+        "configuration-database",
+        "ephemeral",
+        "purge-on-version",
+    ],
+    // vSRX on 24.4 and 26.2; the catalog has only `web-management https`.
+    &["system", "services", "web-management", "http", "interface"],
+    &[
+        "system",
+        "services",
+        "extension-service",
+        "request-response",
+        "grpc",
+        "clear-text",
+        "port",
+    ],
+    // vSRX chassis cluster on 26.2.
+    &["system", "services", "rlogin"],
 ];
 
 /// Whether `tokens` starts with a [`KNOWN_OMISSIONS`] entry.
@@ -981,6 +1013,144 @@ mod tests {
                 (*line, accepted)
             })
             .collect()
+    }
+
+    /// Every line of `accepted` passes and every line of `refused` does not.
+    fn assert_verdicts(accepted: &[&str], refused: &[&str]) {
+        for (line, ok) in verdicts(Family::JunosEs, accepted) {
+            assert!(ok, "refused: {line}");
+        }
+        for (line, ok) in verdicts(Family::JunosEs, refused) {
+            assert!(!ok, "accepted: {line}");
+        }
+    }
+
+    /// Lists and leaves whose keyword the CLI omits, and CLI names the YANG
+    /// spells differently.
+    #[test]
+    fn write_check_accepts_the_remaining_omitted_keywords() {
+        assert_verdicts(
+            &[
+                "set policy-options prefix-list PL 192.0.2.0/24",
+                "set policy-options prefix-list PL 2001:db8::/32",
+                "set groups G policy-options prefix-list <*> <*>",
+                "set policy-options prefix-list PL apply-path \"system ntp server <*>\"",
+                "set policy-options rtf-prefix-list R 65000:1/64",
+                "set policy-options as-path A1 65000",
+                "set policy-options as-path-group AG as-path A1 65000",
+                "set interfaces ge-0/0/1 gigether-options 802.3ad ae0",
+                "set interfaces ge-0/0/1 ether-options 802.3ad ae0",
+                "set interfaces interface-range R member-range ge-0/0/1 to ge-0/0/5",
+                "set security nat static rule-set RS rule R match destination-port 80",
+                "set security nat static rule-set RS rule R match destination-port 80 to 90",
+                "set security nat static rule-set RS rule R then static-nat prefix 192.0.2.1/32 mapped-port 80 to 90",
+                "set security nat source rule-set RS rule R match destination-port 80 to 90",
+                "set security nat destination rule-set RS rule R match destination-port 80 to 90",
+                "set security nat destination pool P routing-instance C",
+                "set protocols bgp group G metric-out 10",
+                "set protocols bgp group G neighbor 192.0.2.2 metric-out igp 10",
+                "set protocols bgp group G metric-out minimum-igp 10",
+                "set policy-options policy-statement P term T then metric igp 5",
+                "set policy-options policy-statement P term T then next-hop 192.0.2.1",
+                "set policy-options policy-statement P term T then next-hop self",
+                "set policy-options condition C if-route-exists 192.0.2.0/24 table inet.0",
+                "set routing-options confederation 65000 members 65001",
+                "set firewall family inet filter F term T then routing-instance C",
+                "set security advance-policy-based-routing profile P rule R then routing-instance C",
+                "set protocols mpls path P1 192.0.2.9 strict",
+                "set snmp trap-options source-address 192.0.2.1",
+                "set class-of-service interfaces ge-0/0/0 unit 0 shaping-rate 10m",
+                "set class-of-service forwarding-classes queue 5 ef",
+                "set class-of-service schedulers S transmit-rate 10m",
+                "set class-of-service schedulers S transmit-rate remainder",
+                "set forwarding-options dhcp-relay server-group SG 192.0.2.1",
+                "set forwarding-options dhcp-relay active-server-group SG",
+                "set switch-options vtep-source-interface lo0.0",
+                "set chassis cluster redundancy-group 1 ip-monitoring family inet 192.0.2.1 weight 100",
+            ],
+            &[
+                "set policy-options prefix-list PL bogus",
+                "set policy-options prefix-list PL 192.0.2.0/24 bogus",
+                "set policy-options as-path A1 65000 bogus",
+                "set interfaces ge-0/0/1 gigether-options 802.3ax ae0",
+                "set interfaces ge-0/0/1 802.3ad ae0",
+                "set interfaces interface-range R member-range ge-0/0/1 too ge-0/0/5",
+                "set security nat static rule-set RS rule R match destination-port http",
+                "set security nat source rule-set RS rule R match destination-port 80 too 90",
+                "set protocols bgp group G metric-out igpp",
+                "set protocols bgp group G metric 10",
+                "set policy-options policy-statement P term T then metric bogus",
+                "set policy-options policy-statement P term T then next-hop sef",
+                "set policy-options condition C if-route-exists bogus",
+                "set routing-options confederation 65000 bogus",
+                "set class-of-service interfaces ge-0/0/0 bogus",
+                "set class-of-service schedulers S transmit-rate remander",
+                "set forwarding-options dhcp-relay server-group SG bogus",
+                "set interfaces ge-0/0/0 bogus",
+                "set routing-instances C bogus",
+            ],
+        );
+    }
+
+    /// Match types, community actions and SecIntel categories: only the
+    /// words the schema names, with a value only where one belongs.
+    #[test]
+    fn write_check_reads_match_types_actions_and_secintel_categories() {
+        assert_verdicts(
+            &[
+                "set policy-options policy-statement P term T from route-filter 192.0.2.0/24 exact",
+                "set policy-options policy-statement P from route-filter 192.0.2.0/24 orlonger accept",
+                "set policy-options policy-statement P term T from route-filter 192.0.2.0/24 upto /28",
+                "set policy-options policy-statement P term T from route-filter 192.0.2.0/24 prefix-length-range /25-/28",
+                "set policy-options policy-statement P term T from route-filter 192.0.2.0/24 through 192.0.2.0/28",
+                "set policy-options policy-statement P term T from source-address-filter 192.0.2.0/24 longer",
+                "set policy-options policy-statement P term T from prefix-list-filter PL orlonger",
+                "set routing-options martians 192.0.2.0/24 orlonger allow",
+                "set policy-options policy-statement P term T then community add C1",
+                "set policy-options policy-statement P term T then community + C1",
+                "set policy-options policy-statement P then community delete C1",
+                "set policy-options community C1 members 65000:1",
+                "set services security-intelligence policy SI CC PROF",
+                "set services security-intelligence default-policy Infected-Hosts PROF",
+            ],
+            &[
+                "set policy-options policy-statement P term T from route-filter 192.0.2.0/24 exactt",
+                "set policy-options policy-statement P term T from route-filter 192.0.2.0/24 exact 28",
+                "set policy-options policy-statement P term T from route-filter 192.0.2.0/24 upto",
+                "set policy-options policy-statement P term T from route-filter 192.0.2.0/24 upto 28",
+                "set policy-options policy-statement P term T from route-filter 192.0.2.0/24 through bogus",
+                "set policy-options policy-statement P term T from prefix-list-filter PL upto /28",
+                "set policy-options policy-statement P term T then community C1",
+                "set policy-options policy-statement P term T then community ad C1",
+                "set policy-options policy-statement P term T then community add C1 C2",
+                "set policy-options policy-statement P term T then tunnel-attribute add TA",
+                "set services security-intelligence policy SI BOGUS PROF",
+                "set services security-intelligence policy SI CC PROF bogus",
+            ],
+        );
+    }
+
+    /// Statements lab devices print but Juniper's YANG lacks, and typos of them.
+    #[test]
+    fn write_check_accepts_only_the_printed_part_of_known_omissions() {
+        assert_verdicts(
+            &[
+                "set security log stream S transport division line-based",
+                "set system processes ntp enable",
+                "set system configuration-database ephemeral purge-on-version 50",
+                "set system services web-management http interface fxp0.0",
+                "set system services extension-service request-response grpc clear-text port 32767",
+                "set system services rlogin",
+            ],
+            &[
+                "set security log stream S transport division line-ased",
+                "set system processes ntp enabled",
+                "set system configuration-database ephemeral purge-on-versoin 50",
+                "set system services web-management http inteface fxp0.0",
+                "set system services extension-service request-response grpc clear-text pot 32767",
+                "set system services rloginn",
+            ],
+        );
     }
 
     /// #810: valid lines whose keyword the CLI omits, and near misses that must
