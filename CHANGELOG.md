@@ -15,10 +15,21 @@ All notable user-facing changes are recorded here. Format loosely follows
   static route `preference`, `metric` and `tag`, `backup-router`, source NAT pool port ranges,
   `range-address A to B`, IKE `local-identity` and `remote-identity`, MNHA IDs and signal routes,
   and `if-route-exists address-family inet`.
+- And these: `prefix-list` entries, `as-path`, `802.3ad ae0`, `member-range A to B`, NAT port
+  ranges and pool `routing-instance`, BGP `metric-out`, `then next-hop` and `metric igp`,
+  `if-route-exists`, `confederation`, filter and APBR `then routing-instance`, MPLS path hops,
+  SNMP `source-address`, DHCP relay server groups, `vtep-source-interface`, cluster
+  `ip-monitoring`, and class-of-service interfaces, queues and rates.
+- It reads the match types of `route-filter`, `source-address-filter`, `prefix-list-filter` and
+  `martians` (`exact`, `upto /24`), policy `community add C1`, and SecIntel policy categories.
+- It accepts six statements that Junos prints but Juniper's YANG lacks, such as
+  `system processes ntp enable` and `web-management http interface`.
 
 ### Changed
 
-- The path check refuses a syslog facility that Junos does not have (`file messages bogus info`).
+- The path check refuses a syslog facility that Junos does not have (`file messages bogus info`),
+  `then community C1` without an action, and a word where a number or an address belongs
+  (`then metric bogus`).
 
 ## [3.4.0] - 2026-12-28
 
