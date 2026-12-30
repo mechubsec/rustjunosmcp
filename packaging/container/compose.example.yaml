@@ -10,7 +10,7 @@
 
 services:
   rust-junosmcp:
-    image: ghcr.io/mechubsec/rustjunosmcp:0.27.2
+    image: ghcr.io/mechubsec/rustjunosmcp:3.4.0
     # Pin by digest in production. A tag is mutable; a digest is the thing you
     # actually reviewed.
     # image: ghcr.io/mechubsec/rustjunosmcp@sha256:...
@@ -19,30 +19,27 @@ services:
     read_only: true
 
     # The binary refuses to start if the inventory is missing, and refuses to
-    # load a group- or world-readable token file. Mount both read-only: the
-    # server never writes them, and `add_device` is disabled by
-    # --inventory-readonly below.
+    # load a group- or world-readable token file. The inventory is mounted
+    # read-only: `add_device` is disabled by --inventory-readonly below.
     #
-    # /etc/jmcp/tokens.json is now the legacy fallback location; the
-    # ENTRYPOINT's canonical --tokens-file points at /var/lib/jmcp/tokens.json
-    # in the state volume, and the server logs a migration warning each start
-    # while it keeps reading this mount instead.
+    # devices.json MUST BE OWNED BY 65532. A bind mount carries the host's uid
+    # straight through. On the host:
+    #   sudo chown 65532:65532 devices.json
+    #   sudo chmod 0600 devices.json
     #
-    # BOTH FILES MUST BE OWNED BY 65532 AND tokens.json MUST BE MODE 0600.
-    # A bind mount carries the host's uid straight through, so a tokens.json
-    # created by your own user fails with:
-    #
-    #   Error: loading /etc/jmcp/tokens.json
-    #   Caused by: token file ...: Permission denied (os error 13)
-    #
-    # and the container exits 1. On the host:
-    #   sudo chown 65532:65532 devices.json tokens.json
-    #   sudo chmod 0600 tokens.json
+    # The token store lives in the state volume, at /var/lib/jmcp/tokens.json
+    # (the image's --tokens-file). Do not bind-mount it as a single file: token
+    # commands replace the file, so a revoked token would stay valid. Mint one
+    # before the first start:
+    #   docker compose run --rm --entrypoint /usr/local/bin/rust-junosmcp \
+    #     rust-junosmcp token add --tokens-file /var/lib/jmcp/tokens.json \
+    #     --name my-client --devices '*' --tools '*' -f /etc/jmcp/devices.json
+    # After a later token change, reload with:
+    #   docker compose kill -s HUP rust-junosmcp
     volumes:
       - ./devices.json:/etc/jmcp/devices.json:ro
-      - ./tokens.json:/etc/jmcp/tokens.json:ro
-      # State. This one MUST be writable — it holds staging area, known_hosts,
-      # and device leases. A named volume rather than a bind mount so the
+      # State. This one MUST be writable — it holds the token store, staging area,
+      # known_hosts, and device leases. A named volume rather than a bind mount so the
       # 65532 ownership set in the image is preserved.
       - jmcp-state:/var/lib/jmcp
 
