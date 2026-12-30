@@ -106,7 +106,7 @@ guest as safe to destroy, and the fleet's own safety rules key on it.
 
 ```bash
 pct push 611 dist/rust-junosmcp_0.27.2_amd64.tar.gz /tmp/pkg.tar.gz
-pct exec 611 -- bash -lc 'cd /tmp && tar xzf pkg.tar.gz && cd rust-junosmcp_*/ && ./install.sh'
+pct exec 611 -- bash -lc 'cd /tmp && tar xzf pkg.tar.gz && cd rust-junosmcp_0.27.2_amd64 && ./install.sh'
 ```
 
 `install.sh` creates the `jmcp` service user, installs the binary and the unit,
@@ -254,7 +254,7 @@ mecmcp#351, and reading it back from the unit is how you know the fix is present
 ## Upgrading
 
 Read the [CHANGELOG](../CHANGELOG.md) upgrade notes, then install the new tarball
-the same way as in section 4. The installer does not restart the service, so do
+the same way as in section 4, with the new version in the file and folder names. The installer does not restart the service, so do
 that yourself and check the version:
 
 ```bash

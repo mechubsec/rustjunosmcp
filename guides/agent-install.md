@@ -214,7 +214,8 @@ jmcp() { pct exec <vmid> -- runuser -u jmcp -- /usr/local/bin/rust-junosmcp "$@"
 
 # Docker: run from the directory that holds devices.json and state/.
 jmcp() {
-  docker run --rm --entrypoint /usr/local/bin/rust-junosmcp \
+  # Same user as the server: whoever owns state/ (you, or 65532).
+  docker run --rm --user "$(stat -c %u:%g state)" --entrypoint /usr/local/bin/rust-junosmcp \
     -v "$PWD/devices.json:/etc/jmcp/devices.json:ro" \
     -v "$PWD/state:/var/lib/jmcp" \
     "$image" "$@"
