@@ -6,6 +6,12 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An expired confirm window is now settled through any inventory name with the same address and
+  port. Before, only the name that applied the change settled it, while the other names were
+  refused as busy.
+
 ### Changed
 
 - Dependencies: `russh` 0.67.1, mecmcp v0.42.1 and `rustnetconf` 0.19.8.

@@ -1223,7 +1223,7 @@ pub async fn apply_change_set_with_cancel(
     // Junos has no management URL in the PAN-OS sense, so we synthesize one
     // from the device inventory entry: junos://<ip>:<port>. This is stable
     // and deterministic for a given device entry.
-    let endpoint = format!("junos://{device_ip}:{device_port}");
+    let endpoint = crate::changeset_recovery::guard_endpoint(&device_ip, device_port);
 
     // A confirmed commit the device reverted is otherwise never terminal, and
     // the coordinator would refuse this apply for it. Read-only.

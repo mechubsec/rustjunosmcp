@@ -661,6 +661,13 @@ pub trait ConfirmWindowProbe: Send + Sync {
     async fn commit_log(&self, device: &str) -> Result<String, JmcpError>;
     /// The live candidate fingerprint, as `DeviceTransaction::fingerprint` reads it.
     async fn candidate_fingerprint(&self, device: &str) -> Result<String, JmcpError>;
+    /// The guard endpoint of `device`, or `None` for a name the inventory lacks.
+    fn endpoint(&self, device: &str) -> Option<String>;
+}
+
+/// The endpoint the coordinator guards a Junos device by, beside its name.
+pub(crate) fn guard_endpoint(ip: &str, port: u16) -> String {
+    format!("junos://{ip}:{port}")
 }
 
 #[async_trait::async_trait]
@@ -673,6 +680,12 @@ impl ConfirmWindowProbe for Arc<DeviceManager> {
         crate::junos_transaction::JunosTransaction::new(self.clone(), device.to_owned())
             .fingerprint()
             .await
+    }
+
+    fn endpoint(&self, device: &str) -> Option<String> {
+        let inventory = self.inventory();
+        let entry = inventory.get(device).ok()?;
+        Some(guard_endpoint(&entry.ip, entry.port))
     }
 }
 
@@ -728,12 +741,13 @@ fn reverted_by_newest_entry(commit_log: &str, entry: &str) -> bool {
 async fn expired_window_verdict<P: ConfirmWindowProbe>(
     probe: &P,
     coordinator: &mecmcp_changeset::ChangesetCoordinator,
+    device: &str,
     record: &OperationRecord,
     now_unix: u64,
 ) -> Option<WindowVerdict> {
     let deadline = record.rollback_deadline_unix?;
     let request_id = &record.attribution.as_ref()?.request_id;
-    let commit_log = tokio::time::timeout(REPROBE_DEVICE_TIMEOUT, probe.commit_log(&record.device))
+    let commit_log = tokio::time::timeout(REPROBE_DEVICE_TIMEOUT, probe.commit_log(device))
         .await
         .ok()?
         .ok()?;
@@ -764,13 +778,10 @@ async fn expired_window_verdict<P: ConfirmWindowProbe>(
     let Some(pre_apply) = pre_apply else {
         return reverted_by_newest_entry(&commit_log, entry).then_some(WindowVerdict::AutoReverted);
     };
-    let live = tokio::time::timeout(
-        REPROBE_DEVICE_TIMEOUT,
-        probe.candidate_fingerprint(&record.device),
-    )
-    .await
-    .ok()?
-    .ok()?;
+    let live = tokio::time::timeout(REPROBE_DEVICE_TIMEOUT, probe.candidate_fingerprint(device))
+        .await
+        .ok()?
+        .ok()?;
     (live == pre_apply).then_some(WindowVerdict::AutoReverted)
 }
 
@@ -790,9 +801,11 @@ async fn expired_window_verdict<P: ConfirmWindowProbe>(
 /// startup sweep uses), `Discarded` when our entry is no longer pending, a newer
 /// entry exists, and the candidate is back at the pre-apply fingerprint. Any
 /// miss, timeout or unreachable device leaves the record alone.
-// shortcut: matches operations by device name only, not by endpoint, so an
-// alias inventory name for the same box is not settled here; match endpoints
-// too if aliases are in use.
+///
+/// A record matches by device name or by endpoint, as the coordinator's own
+/// guard does, so a second inventory name for one box settles it too. The
+/// reads go through `device`: the record's own name may have left the
+/// inventory.
 pub async fn settle_expired_confirm_windows<P: ConfirmWindowProbe>(
     probe: &P,
     coordinator: &mecmcp_changeset::ChangesetCoordinator,
@@ -800,19 +813,25 @@ pub async fn settle_expired_confirm_windows<P: ConfirmWindowProbe>(
     operation_id: Option<&str>,
     now_unix: u64,
 ) -> usize {
+    let endpoint = probe.endpoint(device);
     let candidates: Vec<OperationRecord> = coordinator
         .operations()
         .await
         .into_iter()
         .filter(|record| {
-            record.device == device
+            // Case-insensitive: the coordinator stores the host lower-cased.
+            (record.device == device
+                || endpoint
+                    .as_deref()
+                    .is_some_and(|endpoint| record.endpoint.eq_ignore_ascii_case(endpoint)))
                 && operation_id.is_none_or(|id| record.id == id)
                 && is_expired_window(record, now_unix)
         })
         .collect();
     let mut settled = 0;
     for record in candidates {
-        let Some(verdict) = expired_window_verdict(probe, coordinator, &record, now_unix).await
+        let Some(verdict) =
+            expired_window_verdict(probe, coordinator, device, &record, now_unix).await
         else {
             continue;
         };
@@ -1544,6 +1563,14 @@ mod tests {
         async fn commit_log(&self, _device: &str) -> Result<String, JmcpError> {
             Ok(self.log.clone())
         }
+        fn endpoint(&self, device: &str) -> Option<String> {
+            // "alias-device" is a second inventory name for the same box; the
+            // upper case covers the coordinator storing a lower-cased host.
+            match device {
+                "test-device" | "alias-device" => Some("junos://TEST-DEVICE:830".to_owned()),
+                _ => Some("junos://other-device:830".to_owned()),
+            }
+        }
         async fn candidate_fingerprint(&self, _device: &str) -> Result<String, JmcpError> {
             self.fingerprint_reads
                 .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1658,6 +1685,30 @@ mod tests {
             .insert(next_apply())
             .await
             .expect("the next apply on the device is accepted");
+    }
+
+    #[tokio::test]
+    async fn an_alias_name_for_the_same_endpoint_settles_the_record() {
+        let (_dir, coordinator) = window_coordinator(
+            window_operation(REVERTED_REQUEST_ID, REVERTED_DEADLINE),
+            true,
+        )
+        .await;
+        let probe = FakeProbe::new(REVERTED_LOG, PRE_APPLY_FP);
+
+        let unrelated =
+            settle_expired_confirm_windows(&probe, &coordinator, "other-device", None, AFTER_GRACE)
+                .await;
+        assert_eq!(unrelated, 0, "another endpoint must not settle it");
+
+        let settled =
+            settle_expired_confirm_windows(&probe, &coordinator, "alias-device", None, AFTER_GRACE)
+                .await;
+        assert_eq!(settled, 1);
+        assert_eq!(
+            state_of(&coordinator).await.state,
+            LifecycleState::Discarded
+        );
     }
 
     #[tokio::test]
