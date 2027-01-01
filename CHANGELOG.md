@@ -6,6 +6,10 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies: `russh` 0.67.1, mecmcp v0.42.1 and `rustnetconf` 0.19.8.
+
 ## [3.4.1] - 2026-12-30
 
 ### Fixed
