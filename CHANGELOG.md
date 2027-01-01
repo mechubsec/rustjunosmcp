@@ -10,13 +10,13 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 - `get_srx_feed_status` reads the structured summary that Junos returns once feeds are configured.
   Before, every feed reported `status unavailable` with null `entries`, `next_update` and
-  `last_update_status`. Status code `10` is success; other codes are reported in `error`.
-- `get_srx_feed_status` fills `address_name`, which was always null on a real device.
+  `last_update_status`. Status code `10` is success; other codes are reported in `error`. (#818)
+- `get_srx_feed_status` fills `address_name`, which was always null on a real device. (#818)
 
 ### Documentation
 
 - The SRX subscription example for mecfeedmcp feeds now commits: one feed server with a `path` on
-  each feed, the CA profile committed and loaded first, and the Basic-auth length limits.
+  each feed, the CA profile committed and loaded first, and the Basic-auth length limits. (#818)
 
 ## [3.4.1] - 2026-12-30
 
