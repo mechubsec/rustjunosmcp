@@ -10,7 +10,8 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 - `get_srx_feed_status` reads the structured summary that Junos returns once feeds are configured.
   Before, every feed reported `status unavailable` with null `entries`, `next_update` and
-  `last_update_status`. Status code `10` is success; other codes are reported in `error`. (#818)
+  `last_update_status`. Status codes `10` and `255` (the entries just changed) are success;
+  other codes are reported in `error`. (#818)
 - `get_srx_feed_status` fills `address_name`, which was always null on a real device. (#818)
 
 ### Documentation

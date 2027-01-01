@@ -587,9 +587,10 @@ Verify with `get_srx_feed_status`:
 - `state=not_configured` means not subscribed.
 - Junos does not report the feed ETag. Compare `entries` and
   `last_update_status` with the feed server.
-- On Junos 26.2R1.7, `last_update_status` is a numeric code. `10` is success
-  (`error` is `null`). `1` was seen when the download failed. Any code other
-  than `10` is reported in `error` with its raw value.
+- On Junos 26.2R1.7, `last_update_status` is a numeric code. `10` and `255` are
+  success (`error` is `null`): `255` was seen for one refresh after a download
+  that changed the entries, and `10` after that. `1` was seen when the download
+  failed. Any other code is reported in `error` with its raw value.
 - A field the device did not report is `null`, never guessed.
 - `url` has userinfo, query and fragment removed (the path is kept). Feed
   `user-name` and `password` are used only to scrub device text and are never

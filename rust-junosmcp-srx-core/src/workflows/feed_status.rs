@@ -493,13 +493,13 @@ fn feed_status(
     }
 }
 
-/// `None` for code `10` or any `succeeded…` text (covers
-/// `succeeded<file not changed>`). Other codes are reported raw: their
-/// meanings are not documented here.
+/// `None` for code `10`, code `255` (seen for one refresh after a download
+/// that changed the entries) or any `succeeded…` text. Other codes are reported
+/// raw: their meanings are not documented here.
 fn status_error(status: Option<&str>) -> Option<String> {
     match status {
         None => Some(NO_LAST_STATUS.to_owned()),
-        Some("10") => None,
+        Some("10" | "255") => None,
         Some(s) if s.to_ascii_lowercase().starts_with("succeeded") => None,
         Some(s) if s.parse::<u64>().is_ok() => Some(format!("last update status code {s}")),
         Some(s) => Some(s.to_owned()),
@@ -1201,8 +1201,9 @@ mod tests {
     }
 
     #[test]
-    fn only_code_10_and_succeeded_text_are_success() {
+    fn only_codes_10_and_255_and_succeeded_text_are_success() {
         assert_eq!(status_error(Some("10")), None);
+        assert_eq!(status_error(Some("255")), None);
         assert_eq!(status_error(Some("succeeded<file not changed>")), None);
         for code in ["0", "1", "100"] {
             assert_eq!(
