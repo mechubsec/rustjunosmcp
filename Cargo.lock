@@ -986,7 +986,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1903,8 +1903,8 @@ checksum = "7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c"
 
 [[package]]
 name = "mecmcp-audit"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1933,8 +1933,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-auth"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "arc-swap",
  "chrono",
@@ -1952,8 +1952,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-changeset"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "async-trait",
  "getrandom 0.4.3",
@@ -1977,8 +1977,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-device"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "async-trait",
  "rustix",
@@ -1993,8 +1993,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-http"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "mecmcp-openapi",
  "mecmcp-secret",
@@ -2009,8 +2009,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-inventory"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "mecmcp-secret",
  "serde",
@@ -2023,8 +2023,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-oidc"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "async-trait",
  "jsonwebtoken",
@@ -2040,16 +2040,16 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-openapi"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "mecmcp-policy"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "globset",
  "quick-xml 0.43.0",
@@ -2059,8 +2059,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-redact"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "hmac",
  "quick-xml 0.43.0",
@@ -2072,8 +2072,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-runtime"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "anyhow",
  "clap",
@@ -2091,8 +2091,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-scp"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2110,8 +2110,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-secret"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "rustix",
  "thiserror",
@@ -2120,8 +2120,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-server"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "http",
  "mecmcp-audit",
@@ -2137,8 +2137,8 @@ dependencies = [
 
 [[package]]
 name = "mecmcp-transport"
-version = "0.42.0"
-source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.0#ce41d42f3e04d974f9b68f742f4d0c40769e4d7e"
+version = "0.42.1"
+source = "git+https://github.com/mechubsec/mecmcp?tag=v0.42.1#51db7932bf9cf8ba0c1a535b47d0b9b548854f8c"
 dependencies = [
  "axum",
  "axum-server",
@@ -2783,7 +2783,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3074,9 +3074,9 @@ dependencies = [
 
 [[package]]
 name = "russh"
-version = "0.66.2"
+version = "0.67.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25af06e8bdcf60aef54e1aae1f26aa586eabdd7692c5167e15f7d5906c9963ec"
+checksum = "40833aaf5f9a97e05238fc541e7439389c61588b5b9249bc74bf93e13821b50f"
 dependencies = [
  "aes",
  "aws-lc-rs",
@@ -3105,6 +3105,7 @@ dependencies = [
  "hmac",
  "inout",
  "keccak",
+ "libc",
  "log",
  "md5",
  "ml-kem",
@@ -3361,7 +3362,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3430,7 +3431,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3453,9 +3454,9 @@ dependencies = [
 
 [[package]]
 name = "rustnetconf"
-version = "0.19.7"
+version = "0.19.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9764a74f0a6139bf2ef0a5312fe128f1e2799be97441b07e3b3db678481c52e1"
+checksum = "f0d417c9a13f6779b173e205c12d5db9f9bcf0e8f381bde165a1d0b4413c99a6"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -4029,7 +4030,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4599,7 +4600,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

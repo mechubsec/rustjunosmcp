@@ -58,11 +58,10 @@ impl FakeNetconf {
             hang_up_at: hang_up_at.clone(),
             closed: closed.clone(),
         };
-        let config = Arc::new(Config {
-            keys: vec![host_key],
-            auth_rejection_time: std::time::Duration::from_millis(1),
-            ..Default::default()
-        });
+        let mut config = Config::default();
+        config.keys = vec![host_key];
+        config.auth_rejection_time = std::time::Duration::from_millis(1);
+        let config = Arc::new(config);
         std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
