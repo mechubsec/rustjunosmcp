@@ -6,15 +6,17 @@
 //! | # | CLI | RPC | Reply |
 //! |---|-----|-----|-------|
 //! | 1 | `show configuration security dynamic-address` | `get-configuration` (inherited) filtered to `<security><dynamic-address/></security>` | structured config XML |
-//! | 2 | `show security dynamic-address summary` | `<get-security-dynamic-address-summary/>` | CLI text wrapped in `<output>` |
+//! | 2 | `show security dynamic-address summary` | `<get-security-dynamic-address-summary/>` | `<security-dynamic-address>` XML with feeds configured; CLI text in `<output>` with none |
 //!
 //! # Verification status
 //!
 //! | Item | Status |
 //! |------|--------|
-//! | RPC names; summary reply is `<output>` text; instance-block layout | verified on vsrx-ci / 26.2R1.7, 2026-10-29 |
-//! | Per-feed block layout and labels (`Feed Name` … `Last update status`) | from the srx-dynamic-ip-feed reference, unverified |
-//! | Config element names (`feed-server/{name,url,feed-name/{name,path}}`, `address-name/{name,profile/feed-name}`) | Junos config-XML rules, not lab-captured |
+//! | RPC names; with no feed the summary is `<output>` text; instance-block layout | verified on vSRX 26.2R1.7, 2026-10-29 |
+//! | With feeds: `da-summary-feed` leaves (`da-feed-name`, `da-feed-stat-db-total-v4`/`-v6`, `-wakeup-update-time`, `-last-update-status`) | verified on vSRX 26.2R1.7 (`display xml` capture) |
+//! | `last-update-status` `10` = success; `1` = download failed, old entries kept | verified on vSRX 26.2R1.7; no other code observed |
+//! | Config element names (`feed-server/{name,url,feed-name/{name,path}}`, `address-name/{name,profile/feed-name/name}`) | verified on vSRX 26.2R1.7 (`display xml` capture) |
+//! | Per-feed text block layout and labels (`Feed Name` … `Last update status`) | from the srx-dynamic-ip-feed reference, unverified |
 //!
 //! Captured summary with no feed configured:
 //!
@@ -29,7 +31,10 @@
 //!     Total number of IPv6 entries from feed     : 0
 //! ```
 //!
-//! The summary is read as `Label<spaces>: value` lines. A per-feed block
+//! The structured summary is read per `da-summary-feed`; only the leaves in
+//! the table are read, never the feed user name or URLs.
+//!
+//! The text summary is read as `Label<spaces>: value` lines. A per-feed block
 //! starts at `Feed Name` and ends at the next `Feed Name`, `Server Name` or
 //! `Instance Name`. Labels are compared case-insensitively with internal
 //! whitespace collapsed; unknown or missing labels yield `null` fields, never
@@ -40,9 +45,9 @@
 //! - **Subscribed:** a feed counts when its effective URL (`url` + `/` +
 //!   `path`) or, failing that, the server `url` alone is http(s) and its
 //!   path ends in `/feeds/junos-dynamic-address/address` or `…/prefix` (a
-//!   reverse-proxy prefix is allowed). The full URL on the server with no
-//!   `path` is the form mecfeedmcp documents. No such feed →
-//!   `state=not_configured`.
+//!   reverse-proxy prefix is allowed). Junos 26.2R1.7 requires a `path` on
+//!   every `feed-name`; a full feed URL on the server is still accepted. No
+//!   such feed → `state=not_configured`.
 //! - **Credentials:** `user-name` and `password` are read only as scrub
 //!   needles and never returned; `tls-profile` is never read. Reported `url`s
 //!   have userinfo, query and fragment removed (the path is kept). Device text (`next_update`, `last_update_status`, `error`, and
@@ -164,9 +169,9 @@ pub struct FeedStatus {
     pub url: String,
     /// Summary IPv4 + IPv6 entry totals; null when not reported.
     pub entries: Option<u64>,
-    /// Summary `Next update`, device text with credentials scrubbed.
+    /// Next update time from the summary, device text with credentials scrubbed.
     pub next_update: Option<String>,
-    /// Summary `Last update status`, device text with credentials scrubbed.
+    /// Raw last update status (a numeric code or text), credentials scrubbed.
     pub last_update_status: Option<String>,
     /// Null when the last update succeeded; otherwise why the feed is not healthy.
     pub error: Option<String>,
@@ -206,7 +211,7 @@ struct ConfiguredFeed {
     raw_effective_url: String,
 }
 
-/// One per-feed block of the summary text.
+/// One feed's status, from a `da-summary-feed` element or a text block.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct SummaryBlock {
     feed_name: String,
@@ -291,11 +296,12 @@ fn feeds_in(doc: &roxmltree::Document<'_>) -> Vec<ConfiguredFeed> {
         return Vec::new();
     };
     let address_names: Vec<(String, String)> = active_children(dynamic, "address-name")
-        .filter_map(|a| {
-            let feed = active_children(a, "profile")
-                .next()
-                .and_then(|p| child_text(&p, "feed-name"))?;
-            Some((feed, child_text(&a, "name")?))
+        .filter_map(|a| Some((a, child_text(&a, "name")?)))
+        .flat_map(|(a, name)| {
+            active_children(a, "profile")
+                .flat_map(|p| active_children(p, "feed-name"))
+                .filter_map(|f| child_text(&f, "name"))
+                .map(move |feed| (feed, name.clone()))
         })
         .collect();
     let mut feeds = Vec::new();
@@ -370,21 +376,44 @@ fn strip_secrets(mut url: url::Url) -> String {
     url.into()
 }
 
-/// One node's summary blocks, or why the node gave no summary text.
+/// One node's summary blocks, or why the node gave no summary.
 fn summary_blocks(inner_xml: &str) -> Result<Vec<SummaryBlock>, String> {
     // A node's fragment can hold several sibling elements.
     let wrapped = format!("<_>{inner_xml}</_>");
     let doc = roxmltree::Document::parse(&wrapped).map_err(|e| format!("xml parse: {e}"))?;
-    if let Some(output) = doc
-        .descendants()
-        .find(|n| n.is_element() && n.tag_name().name() == "output")
-    {
+    let find = |tag: &str| {
+        doc.descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == tag)
+    };
+    if let Some(output) = find("output") {
         return Ok(parse_summary_text(output.text().unwrap_or("")));
+    }
+    if find("security-dynamic-address").is_some() {
+        return Ok(structured_summary(&doc));
     }
     if let Some((_, reason)) = rpc_error_parts(&doc) {
         return Err(reason);
     }
-    Err("summary reply carried no <output> text".into())
+    Err("summary reply carried no <output> text or <security-dynamic-address>".into())
+}
+
+/// Per-feed blocks of the structured summary. Reads only these leaves: the
+/// reply also carries the feed user name and URLs.
+fn structured_summary(doc: &roxmltree::Document<'_>) -> Vec<SummaryBlock> {
+    doc.descendants()
+        .filter(|n| n.is_element() && n.tag_name().name() == "da-summary-feed")
+        .filter_map(|feed| {
+            let text = |tag| child_text(&feed, tag).filter(|t| !t.is_empty());
+            let count = |tag| child_text(&feed, tag).map(|t| t.parse().ok());
+            Some(SummaryBlock {
+                feed_name: text("da-feed-name")?,
+                ipv4: count("da-feed-stat-db-total-v4"),
+                ipv6: count("da-feed-stat-db-total-v6"),
+                next_update: text("da-feed-stat-wakeup-update-time"),
+                last_update_status: text("da-feed-stat-last-update-status"),
+            })
+        })
+        .collect()
 }
 
 /// Split summary text into per-feed blocks. Total: never fails on odd input.
@@ -464,11 +493,15 @@ fn feed_status(
     }
 }
 
-/// `None` for any `succeeded…` status (covers `succeeded<file not changed>`).
+/// `None` for code `10`, code `255` (seen for one refresh after a download
+/// that changed the entries) or any `succeeded…` text. Other codes are reported
+/// raw: their meanings are not documented here.
 fn status_error(status: Option<&str>) -> Option<String> {
     match status {
         None => Some(NO_LAST_STATUS.to_owned()),
+        Some("10" | "255") => None,
         Some(s) if s.to_ascii_lowercase().starts_with("succeeded") => None,
+        Some(s) if s.parse::<u64>().is_ok() => Some(format!("last update status code {s}")),
         Some(s) => Some(s.to_owned()),
     }
 }
@@ -829,6 +862,8 @@ mod tests {
             "summary_failed.xml",
             "summary_cluster.xml",
             "summary_no_feeds.xml",
+            "summary_captured.xml",
+            "summary_captured_failed.xml",
         ] {
             let resp = parse(&fixture("config_subscribed.xml"), Ok(&fixture(summary)))
                 .expect("parse succeeds");
@@ -998,7 +1033,8 @@ mod tests {
             ),
             (
                 Ok("<dynamic-address-summary/>"),
-                "status unavailable: summary reply carried no <output> text",
+                "status unavailable: summary reply carried no <output> text or \
+                 <security-dynamic-address>",
             ),
             (
                 Ok("<multi-routing-engine-results/>"),
@@ -1091,6 +1127,90 @@ mod tests {
         let prefix = feed(&nodes[0], "mecfeed-prefix");
         assert_eq!(prefix.entries, Some(u64::MAX), "saturating add");
         assert_eq!(prefix.error.as_deref(), Some("FAILED"));
+    }
+
+    // ── Captured replies (vSRX 26.2R1.7) ──────────────────────────────────────
+
+    /// The two feeds of the captured config against a captured summary.
+    fn captured_feeds(summary: &str) -> Vec<FeedStatus> {
+        let resp = parse(&fixture("config_captured.xml"), Ok(&fixture(summary))).expect("parse");
+        assert_eq!(resp.state, SrxState::Active);
+        let json = serde_json::to_string(&resp).expect("serializes");
+        for marker in ["QQ", "$9$", "feeduser"] {
+            assert!(!json.contains(marker), "leaks {marker}: {json}");
+        }
+        resp.data.expect("active").nodes.remove(0).feeds
+    }
+
+    #[test]
+    fn captured_healthy_summary_reports_every_field() {
+        let feeds = captured_feeds("summary_captured.xml");
+        let got: Vec<_> = feeds
+            .iter()
+            .map(|f| (f.feed_name.as_str(), f.address_name.as_deref()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("mecfeed-address", Some("MECFEED-ADDRESS")),
+                ("mecfeed-prefix", Some("MECFEED-PREFIX")),
+            ]
+        );
+        for f in &feeds {
+            assert_eq!(f.entries, Some(1), "{}", f.feed_name);
+            assert_eq!(f.next_update.as_deref(), Some("Fri Jan  1 04:05:52 2027"));
+            assert_eq!(f.last_update_status.as_deref(), Some("10"));
+            assert_eq!(f.error, None);
+        }
+    }
+
+    #[test]
+    fn captured_failed_summary_keeps_entries_and_reports_the_code() {
+        for f in captured_feeds("summary_captured_failed.xml") {
+            assert_eq!(f.entries, Some(1), "{}", f.feed_name);
+            assert_eq!(f.next_update.as_deref(), Some("Fri Jan  1 04:06:52 2027"));
+            assert_eq!(f.last_update_status.as_deref(), Some("1"));
+            assert_eq!(f.error.as_deref(), Some("last update status code 1"));
+        }
+    }
+
+    /// Text from the structured summary is scrubbed, and a feed with no
+    /// counts or status stays null.
+    #[test]
+    fn structured_summary_leaves_are_scrubbed_and_optional() {
+        let summary = "<security-dynamic-address><security-dynamic-address-summary>\
+             <da-summary-server><da-summary-feed><da-feed-name> f\n </da-feed-name>\
+             <da-feed-stat-wakeup-update-time>QQa</da-feed-stat-wakeup-update-time>\
+             <da-feed-stat-last-update-status>QQtok</da-feed-stat-last-update-status>\
+             </da-summary-feed></da-summary-server>\
+             </security-dynamic-address-summary></security-dynamic-address>";
+        let resp = parse(PROBE_CONFIG, Ok(summary)).expect("parse");
+        assert_no_probe_secret(&serde_json::to_string(&resp).expect("serializes"), "xml");
+        let nodes = resp.data.expect("active").nodes;
+        let f = feed(&nodes[0], "f");
+        assert_eq!(f.entries, None);
+        assert_eq!(f.next_update.as_deref(), Some(REDACTED));
+        assert_eq!(f.error.as_deref(), Some(REDACTED));
+
+        let bare = "<security-dynamic-address><da-summary-feed><da-feed-name>f</da-feed-name>\
+             </da-summary-feed></security-dynamic-address>";
+        let resp = parse(PROBE_CONFIG, Ok(bare)).expect("parse");
+        let nodes = resp.data.expect("active").nodes;
+        assert_eq!(feed(&nodes[0], "f").next_update, None);
+        assert_eq!(feed(&nodes[0], "f").error.as_deref(), Some(NO_LAST_STATUS));
+    }
+
+    #[test]
+    fn only_codes_10_and_255_and_succeeded_text_are_success() {
+        assert_eq!(status_error(Some("10")), None);
+        assert_eq!(status_error(Some("255")), None);
+        assert_eq!(status_error(Some("succeeded<file not changed>")), None);
+        for code in ["0", "1", "100"] {
+            assert_eq!(
+                status_error(Some(code)),
+                Some(format!("last update status code {code}"))
+            );
+        }
     }
 
     #[test]

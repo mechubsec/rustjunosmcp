@@ -10,6 +10,19 @@ All notable user-facing changes are recorded here. Format loosely follows
 
 - Dependencies: `russh` 0.67.1, mecmcp v0.42.1 and `rustnetconf` 0.19.8.
 
+### Fixed
+
+- `get_srx_feed_status` reads the structured summary that Junos returns once feeds are configured.
+  Before, every feed reported `status unavailable` with null `entries`, `next_update` and
+  `last_update_status`. Status codes `10` and `255` (the entries just changed) are success;
+  other codes are reported in `error`. (#818)
+- `get_srx_feed_status` fills `address_name`, which was always null on a real device. (#818)
+
+### Documentation
+
+- The SRX subscription example for mecfeedmcp feeds now commits: one feed server with a `path` on
+  each feed, the CA profile committed and loaded first, and the Basic-auth length limits. (#818)
+
 ## [3.4.1] - 2026-12-30
 
 ### Fixed
