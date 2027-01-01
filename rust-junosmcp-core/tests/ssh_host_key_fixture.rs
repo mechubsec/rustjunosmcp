@@ -91,11 +91,11 @@ fn spawn_single_connection_server(
             Ok(x) => x,
             Err(_) => return,
         };
-        let config = Arc::new(russh::server::Config {
-            keys: vec![host_key],
-            ..Default::default()
-        });
-        if let Ok(session) = russh::server::run_stream(config, stream, FixtureHandler).await {
+        let mut config = russh::server::Config::default();
+        config.keys = vec![host_key];
+        if let Ok(session) =
+            russh::server::run_stream(Arc::new(config), stream, FixtureHandler).await
+        {
             let _ = session.await;
         }
     })

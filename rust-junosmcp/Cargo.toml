@@ -124,7 +124,7 @@ jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"
 pem = "4"
 # Loopback fake NETCONF server (tests/common/fake_netconf.rs); already in the
 # lockfile via rustez, same version.
-russh = { version = ">=0.66.1, <0.67", default-features = false, features = ["flate2", "aws-lc-rs", "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "kex-mlkem-nistp", "key-ecdsa", "key-encryption", "key-rsa", "hash-sha1"] }
+russh = { version = ">=0.67.1, <0.68", default-features = false, features = ["flate2", "aws-lc-rs", "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "kex-mlkem-nistp", "key-ecdsa", "key-encryption", "key-rsa", "hash-sha1"] }
 rustez = { workspace = true }
 rustnetconf = { workspace = true }
 mecmcp-audit = { workspace = true, features = ["test-util"] }
