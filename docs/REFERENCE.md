@@ -520,32 +520,41 @@ Subscribe once through the normal change-set flow:
 5. `confirm_junos_change_set`
 
 There is no new write tool. Replace `SERVE_HOST` with mecfeed-serve's DNS
-name, which must match its certificate's CN/SAN. As mecfeedmcp documents it,
-there is one feed server per kind, each with the full feed URL
-`https://SERVE_HOST:8443/feeds/junos-dynamic-address/<kind>`:
+name, which must match its certificate's CN/SAN.
+
+Do this in two commits. Junos fails the commit check if an SSL initiation
+profile names `trusted-ca X` before a CA certificate is loaded into
+`ca-profile X`. First commit the CA profile alone:
 
 ```
 set security pki ca-profile MECFEED-CA ca-identity MECFEED-CA
+```
+
+Then load the CA that signed serve's certificate, on the device:
+`request security pki ca-certificate load ca-profile MECFEED-CA filename <file>`
+and `... verify`. CRL/OCSP for that CA is an operator decision; add
+`revocation-check disable` only knowingly.
+
+Then stage the rest. One feed server carries both feeds, and every `feed-name`
+needs a `path` (without it Junos 26.2R1.7 reports
+`Missing mandatory statement: 'path'`):
+
+```
 set services ssl initiation profile MECFEED-TLS trusted-ca MECFEED-CA
-set security dynamic-address feed-server MECFEED-ADDRESS url https://SERVE_HOST:8443/feeds/junos-dynamic-address/address
-set security dynamic-address feed-server MECFEED-ADDRESS tls-profile MECFEED-TLS
-set security dynamic-address feed-server MECFEED-ADDRESS validate-certificate-attributes subject-or-subject-alternative-names
-set security dynamic-address feed-server MECFEED-ADDRESS update-interval 300
-set security dynamic-address feed-server MECFEED-ADDRESS hold-interval 86400
-set security dynamic-address feed-server MECFEED-ADDRESS feed-name mecfeed-address
-set security dynamic-address feed-server MECFEED-PREFIX url https://SERVE_HOST:8443/feeds/junos-dynamic-address/prefix
-set security dynamic-address feed-server MECFEED-PREFIX tls-profile MECFEED-TLS
-set security dynamic-address feed-server MECFEED-PREFIX validate-certificate-attributes subject-or-subject-alternative-names
-set security dynamic-address feed-server MECFEED-PREFIX update-interval 300
-set security dynamic-address feed-server MECFEED-PREFIX hold-interval 86400
-set security dynamic-address feed-server MECFEED-PREFIX feed-name mecfeed-prefix
+set security dynamic-address feed-server MECFEED url https://SERVE_HOST:8443/feeds/junos-dynamic-address
+set security dynamic-address feed-server MECFEED tls-profile MECFEED-TLS
+set security dynamic-address feed-server MECFEED validate-certificate-attributes subject-or-subject-alternative-names
+set security dynamic-address feed-server MECFEED update-interval 300
+set security dynamic-address feed-server MECFEED hold-interval 86400
+set security dynamic-address feed-server MECFEED feed-name mecfeed-address path address
+set security dynamic-address feed-server MECFEED feed-name mecfeed-prefix path prefix
 set security dynamic-address address-name MECFEED-ADDRESS profile feed-name mecfeed-address
 set security dynamic-address address-name MECFEED-PREFIX profile feed-name mecfeed-prefix
 ```
 
-The Junos URL/path handling for plain-text feeds is not yet lab-verified;
-tracked in mechubsec/mecfeedmcp#5. `get_srx_feed_status` accepts the full URL
-on the feed server, with or without a `path` on the feed.
+Verified on vSRX 26.2R1.7: this URL and `path` form downloads both plain-text
+feeds over HTTPS with Basic authentication, and while the feed server is down
+the old entries stay in place under `hold-interval`.
 
 Client authentication (mecfeed-serve requires one):
 
@@ -559,11 +568,8 @@ Client authentication (mecfeed-serve requires one):
   keep the payload text verbatim in server state and in
   `get_junos_change_set_status` output, so the password would reach the
   approver and the model. Set the user and password once on the device CLI.
-
-Out of band, load the CA that signed serve's certificate:
-`request security pki ca-certificate load ca-profile MECFEED-CA filename <file>`
-and `... verify`. CRL/OCSP for that CA is an operator decision; add
-`revocation-check disable` only knowingly.
+  Junos limits `user-name` to 3-32 alphanumeric characters and `password` to
+  6-32 alphanumeric characters.
 
 Policy is the operator's: reference `MECFEED-ADDRESS` / `MECFEED-PREFIX` as
 destination (or source) in a `deny` policy placed above broader permits.
@@ -581,6 +587,9 @@ Verify with `get_srx_feed_status`:
 - `state=not_configured` means not subscribed.
 - Junos does not report the feed ETag. Compare `entries` and
   `last_update_status` with the feed server.
+- On Junos 26.2R1.7, `last_update_status` is a numeric code. `10` is success
+  (`error` is `null`). `1` was seen when the download failed. Any code other
+  than `10` is reported in `error` with its raw value.
 - A field the device did not report is `null`, never guessed.
 - `url` has userinfo, query and fragment removed (the path is kept). Feed
   `user-name` and `password` are used only to scrub device text and are never

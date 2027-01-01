@@ -13,7 +13,9 @@
       <address-name>
         <name>OTHER-BLOCKLIST</name>
         <profile>
-          <feed-name>blacklist-1</feed-name>
+          <feed-name>
+            <name>blacklist-1</name>
+          </feed-name>
         </profile>
       </address-name>
     </dynamic-address>

@@ -50,19 +50,25 @@
       <address-name>
         <name>MECFEED-ADDRESS</name>
         <profile>
-          <feed-name>mecfeed-address</feed-name>
+          <feed-name>
+            <name>mecfeed-address</name>
+          </feed-name>
         </profile>
       </address-name>
       <address-name>
         <name>MECFEED-PREFIX</name>
         <profile>
-          <feed-name>mecfeed-prefix</feed-name>
+          <feed-name>
+            <name>mecfeed-prefix</name>
+          </feed-name>
         </profile>
       </address-name>
       <address-name>
         <name>OTHER-BLOCKLIST</name>
         <profile>
-          <feed-name>blacklist-1</feed-name>
+          <feed-name>
+            <name>blacklist-1</name>
+          </feed-name>
         </profile>
       </address-name>
     </dynamic-address>

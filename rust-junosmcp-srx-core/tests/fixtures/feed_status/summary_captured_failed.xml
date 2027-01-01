@@ -1,0 +1,158 @@
+<!-- Sanitised vSRX 26.2R1.7 capture, feed server down. QQ strings are added markers. -->
+<security-dynamic-address>
+    <security-dynamic-address-summary>
+        <da-summary-sscan>
+            <da-sscan-status>Disable</da-sscan-status>
+            <da-sscan-hold-interval>10 seconds</da-sscan-hold-interval>
+        </da-summary-sscan>
+        <da-summary-server>
+            <da-summary-feed-information>
+                <da-feed-server-name>MECFEED</da-feed-server-name>
+                <da-feed-server-url>https://feed.example.net:8443/feeds/junos-dynamic-address?token=QQurl</da-feed-server-url>
+                <da-feed-server-update-interval>60</da-feed-server-update-interval>
+                <da-feed-server-hold-interval>86400</da-feed-server-hold-interval>
+                <da-feed-server-tls-profile-name>MECFEED-TLS</da-feed-server-tls-profile-name>
+                <da-feed-server-user-name>QQsummaryuser</da-feed-server-user-name>
+            </da-summary-feed-information>
+            <da-summary-feed>
+                <da-feed-name>mecfeed-address</da-feed-name>
+                <feed-ref-da-name>MECFEED-ADDRESS</feed-ref-da-name>
+                <da-feed-url>https://feed.example.net:8443/feeds/junos-dynamic-address/address?token=QQurl</da-feed-url>
+                <da-feed-update-interval>60</da-feed-update-interval>
+                <da-feed-hold-interval>86400</da-feed-hold-interval>
+                <da-feed-stat-hist-total-update>18</da-feed-stat-hist-total-update>
+                <da-feed-stat-db-total-v4>1</da-feed-stat-db-total-v4>
+                <da-feed-stat-db-total-v6>0</da-feed-stat-db-total-v6>
+                <da-feed-stat-hist-total-err-download>1</da-feed-stat-hist-total-err-download>
+                <da-feed-stat-last-err-download-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-err-download-timestamp>
+                <da-feed-stat-hist-total-err-db>0</da-feed-stat-hist-total-err-db>
+                <da-feed-stat-last-err-db-timestamp>N/A</da-feed-stat-last-err-db-timestamp>
+                <da-feed-stat-hist-total-err-other>0</da-feed-stat-hist-total-err-other>
+                <da-feed-stat-last-err-other-timestamp>N/A</da-feed-stat-last-err-other-timestamp>
+                <da-feed-stat-hist-total-ageout>0</da-feed-stat-hist-total-ageout>
+                <da-feed-stat-last-ageout-timestamp>N/A</da-feed-stat-last-ageout-timestamp>
+                <da-feed-stat-wakeup-update-time>Fri Jan  1 04:06:52 2027
+                </da-feed-stat-wakeup-update-time>
+                <da-feed-stat-wakeup-expire-time>Sat Jan  2 04:34:52 2027
+                </da-feed-stat-wakeup-expire-time>
+                <da-feed-stat-flag>0x0</da-feed-stat-flag>
+                <da-feed-stat-last-update-file-size>12</da-feed-stat-last-update-file-size>
+                <da-feed-stat-last-update-ipv4>1</da-feed-stat-last-update-ipv4>
+                <da-feed-stat-last-update-ipv6>0</da-feed-stat-last-update-ipv6>
+                <da-feed-stat-last-update-begin-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-update-begin-timestamp>
+                <da-feed-stat-last-update-end-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-update-end-timestamp>
+                <da-feed-stat-last-update-time-cost>--</da-feed-stat-last-update-time-cost>
+                <da-feed-stat-last-download-begin-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-download-begin-timestamp>
+                <da-feed-stat-last-download-end-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-download-end-timestamp>
+                <da-feed-stat-last-update-status>1</da-feed-stat-last-update-status>
+                <da-feed-stat-last-download-time-cost>--</da-feed-stat-last-download-time-cost>
+            </da-summary-feed>
+            <da-summary-feed>
+                <da-feed-name>mecfeed-prefix</da-feed-name>
+                <feed-ref-da-name>MECFEED-PREFIX</feed-ref-da-name>
+                <da-feed-url>https://feed.example.net:8443/feeds/junos-dynamic-address/prefix?token=QQurl</da-feed-url>
+                <da-feed-update-interval>60</da-feed-update-interval>
+                <da-feed-hold-interval>86400</da-feed-hold-interval>
+                <da-feed-stat-hist-total-update>18</da-feed-stat-hist-total-update>
+                <da-feed-stat-db-total-v4>1</da-feed-stat-db-total-v4>
+                <da-feed-stat-db-total-v6>0</da-feed-stat-db-total-v6>
+                <da-feed-stat-hist-total-err-download>1</da-feed-stat-hist-total-err-download>
+                <da-feed-stat-last-err-download-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-err-download-timestamp>
+                <da-feed-stat-hist-total-err-db>0</da-feed-stat-hist-total-err-db>
+                <da-feed-stat-last-err-db-timestamp>N/A</da-feed-stat-last-err-db-timestamp>
+                <da-feed-stat-hist-total-err-other>0</da-feed-stat-hist-total-err-other>
+                <da-feed-stat-last-err-other-timestamp>N/A</da-feed-stat-last-err-other-timestamp>
+                <da-feed-stat-hist-total-ageout>0</da-feed-stat-hist-total-ageout>
+                <da-feed-stat-last-ageout-timestamp>N/A</da-feed-stat-last-ageout-timestamp>
+                <da-feed-stat-wakeup-update-time>Fri Jan  1 04:06:52 2027
+                </da-feed-stat-wakeup-update-time>
+                <da-feed-stat-wakeup-expire-time>Sat Jan  2 04:34:52 2027
+                </da-feed-stat-wakeup-expire-time>
+                <da-feed-stat-flag>0x0</da-feed-stat-flag>
+                <da-feed-stat-last-update-file-size>14</da-feed-stat-last-update-file-size>
+                <da-feed-stat-last-update-ipv4>1</da-feed-stat-last-update-ipv4>
+                <da-feed-stat-last-update-ipv6>0</da-feed-stat-last-update-ipv6>
+                <da-feed-stat-last-update-begin-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-update-begin-timestamp>
+                <da-feed-stat-last-update-end-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-update-end-timestamp>
+                <da-feed-stat-last-update-time-cost>--</da-feed-stat-last-update-time-cost>
+                <da-feed-stat-last-download-begin-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-download-begin-timestamp>
+                <da-feed-stat-last-download-end-timestamp>Fri Jan  1 04:05:52 2027
+                </da-feed-stat-last-download-end-timestamp>
+                <da-feed-stat-last-update-status>1</da-feed-stat-last-update-status>
+                <da-feed-stat-last-download-time-cost>--</da-feed-stat-last-download-time-cost>
+            </da-summary-feed>
+        </da-summary-server>
+        <da-summary-dynamic-address>
+            <da-summary-dynamic-address-information>
+                <da-name>MECFEED-ADDRESS</da-name>
+                <da-id>11</da-id>
+                <da-entry-cnt-v4>1</da-entry-cnt-v4>
+                <da-entry-cnt-v6>0</da-entry-cnt-v6>
+                <da-sscan-entry-status>Disable</da-sscan-entry-status>
+                <da-mapping-feed>
+                    <da-feed-name>mecfeed-address</da-feed-name>
+                </da-mapping-feed>
+                <da-rule>
+                    <da-category-name>---</da-category-name>
+                    <da-category-feed>---</da-category-feed>
+                </da-rule>
+                <da-property>
+                    <da-property-name>feed</da-property-name>
+                    <da-property-value>mecfeed-address</da-property-value>
+                </da-property>
+            </da-summary-dynamic-address-information>
+            <da-summary-dynamic-address-information>
+                <da-name>MECFEED-PREFIX</da-name>
+                <da-id>12</da-id>
+                <da-entry-cnt-v4>1</da-entry-cnt-v4>
+                <da-entry-cnt-v6>0</da-entry-cnt-v6>
+                <da-sscan-entry-status>Disable</da-sscan-entry-status>
+                <da-mapping-feed>
+                    <da-feed-name>mecfeed-prefix</da-feed-name>
+                </da-mapping-feed>
+                <da-rule>
+                    <da-category-name>---</da-category-name>
+                    <da-category-feed>---</da-category-feed>
+                </da-rule>
+                <da-property>
+                    <da-property-name>feed</da-property-name>
+                    <da-property-value>mecfeed-prefix</da-property-value>
+                </da-property>
+            </da-summary-dynamic-address-information>
+        </da-summary-dynamic-address>
+        <da-summary-dynamic-address-total>
+            <da-instance-name>default</da-instance-name>
+            <da-cnt-total-v4>2</da-cnt-total-v4>
+            <da-cnt-total-feed-v4>2</da-cnt-total-feed-v4>
+            <da-cnt-total-v6>0</da-cnt-total-v6>
+            <da-cnt-total-feed-v6>0</da-cnt-total-feed-v6>
+        </da-summary-dynamic-address-total>
+        <da-summary-dynamic-address>
+            <da-summary-dynamic-address-information>
+            </da-summary-dynamic-address-information>
+            <da-summary-dynamic-address-information>
+            </da-summary-dynamic-address-information>
+        </da-summary-dynamic-address>
+        <da-summary-dynamic-address-total>
+            <da-instance-name>geoip</da-instance-name>
+            <da-cnt-total-v4>0</da-cnt-total-v4>
+            <da-cnt-total-v6>0</da-cnt-total-v6>
+        </da-summary-dynamic-address-total>
+    </security-dynamic-address-summary>
+    <security-dynamic-address-summary>
+        <da-summary-dynamic-address-total>
+            <da-instance-name>advanced-anti-malware</da-instance-name>
+            <da-cnt-total-v4>0</da-cnt-total-v4>
+            <da-cnt-total-v6>0</da-cnt-total-v6>
+        </da-summary-dynamic-address-total>
+    </security-dynamic-address-summary>
+</security-dynamic-address>
